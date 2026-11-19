@@ -161,6 +161,13 @@ function countLiftsInRange(workouts: Workout[], start: Date, end: Date): number 
   }).length;
 }
 
+function countCardioInRange(workouts: Workout[], start: Date, end: Date): number {
+  return workouts.filter((workout) => {
+    const workoutDate = toDate(workout.date);
+    return workoutDate >= start && workoutDate <= end && workout.cardio_done;
+  }).length;
+}
+
 function calculateWorkoutStreaks(workouts: Workout[]) {
   const workoutDates = new Set(
     workouts.map((workout) => {
@@ -1135,6 +1142,7 @@ function App() {
           <section className="workout-month-breakdown">
             {monthlyTrendBuckets.map((bucket) => {
               const liftCount = countLiftsInRange(allWorkouts, bucket.monthStart, bucket.monthEnd);
+              const cardioCount = countCardioInRange(allWorkouts, bucket.monthStart, bucket.monthEnd);
               const isOpen = expandedMonth === bucket.key;
               return (
                 <div className="month-accordion-item" key={bucket.key}>
@@ -1149,7 +1157,7 @@ function App() {
                       {bucket.isCurrentMonth ? " *" : ""}
                     </span>
                     <span>
-                      {liftCount} lift{liftCount === 1 ? "" : "s"}
+                      {liftCount} lift{liftCount === 1 ? "" : "s"} · {cardioCount} cardio
                     </span>
                     <span className="month-accordion-chevron">{isOpen ? "−" : "+"}</span>
                   </button>
