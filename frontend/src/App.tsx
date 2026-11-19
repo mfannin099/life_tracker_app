@@ -154,13 +154,18 @@ function countWorkoutsInRange(workouts: Workout[], start: Date, end: Date): numb
   }).length;
 }
 
-function countExercisesInRange(workouts: Workout[], start: Date, end: Date): number {
-  return workouts
-    .filter((workout) => {
-      const workoutDate = toDate(workout.date);
-      return workoutDate >= start && workoutDate <= end;
-    })
-    .reduce((total, workout) => total + workout.exercises.length, 0);
+function countLiftsInRange(workouts: Workout[], start: Date, end: Date): number {
+  return workouts.filter((workout) => {
+    const workoutDate = toDate(workout.date);
+    return workoutDate >= start && workoutDate <= end && workout.lift_split !== "rest";
+  }).length;
+}
+
+function countCardioInRange(workouts: Workout[], start: Date, end: Date): number {
+  return workouts.filter((workout) => {
+    const workoutDate = toDate(workout.date);
+    return workoutDate >= start && workoutDate <= end && workout.cardio_done;
+  }).length;
 }
 
 function calculateWorkoutStreaks(workouts: Workout[]) {
@@ -1136,7 +1141,8 @@ function App() {
           </section>
           <section className="workout-month-breakdown">
             {monthlyTrendBuckets.map((bucket) => {
-              const exerciseCount = countExercisesInRange(allWorkouts, bucket.monthStart, bucket.monthEnd);
+              const liftCount = countLiftsInRange(allWorkouts, bucket.monthStart, bucket.monthEnd);
+              const cardioCount = countCardioInRange(allWorkouts, bucket.monthStart, bucket.monthEnd);
               const isOpen = expandedMonth === bucket.key;
               return (
                 <div className="month-accordion-item" key={bucket.key}>
@@ -1151,7 +1157,7 @@ function App() {
                       {bucket.isCurrentMonth ? " *" : ""}
                     </span>
                     <span>
-                      {exerciseCount} exercise{exerciseCount === 1 ? "" : "s"}
+                      {liftCount} lift{liftCount === 1 ? "" : "s"} · {cardioCount} cardio
                     </span>
                     <span className="month-accordion-chevron">{isOpen ? "−" : "+"}</span>
                   </button>
