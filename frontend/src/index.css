@@ -748,6 +748,7 @@ label {
 
 input,
 select,
+textarea,
 button {
   width: 100%;
   margin-top: 7px;
@@ -760,6 +761,11 @@ button {
   font-family: inherit;
 }
 
+textarea {
+  resize: vertical;
+  min-height: 72px;
+}
+
 select {
   appearance: none;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%239fb0c9' stroke-width='1.8'%3E%3Cpath d='M5.5 8l4.5 4.5L14.5 8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
@@ -769,12 +775,14 @@ select {
   padding-right: 38px;
 }
 
-input::placeholder {
+input::placeholder,
+textarea::placeholder {
   color: var(--text-muted);
 }
 
 input:focus,
-select:focus {
+select:focus,
+textarea:focus {
   outline: none;
   box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.22);
   border-color: var(--accent);
@@ -843,6 +851,27 @@ button:disabled:hover {
   margin: 0;
   color: var(--text-secondary);
   text-transform: capitalize;
+}
+
+.entry p.entry-meta {
+  margin-top: 4px;
+  text-transform: none;
+  color: var(--text-muted);
+  font-size: 0.86rem;
+}
+
+.entry p.entry-notes {
+  margin-top: 4px;
+  text-transform: none;
+  color: var(--text-muted);
+  font-size: 0.84rem;
+  font-style: italic;
+}
+
+.form-hint {
+  margin: 6px 0 0;
+  color: var(--text-muted);
+  font-size: 0.82rem;
 }
 
 .entry .danger {

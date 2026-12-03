@@ -20,7 +20,7 @@ Data is persisted in Supabase (hosted Postgres), accessed via the `supabase-py` 
 ### Backend
 
 One-time Supabase setup:
-1. Run `supabase/schema.sql` in the Supabase SQL Editor to create the `weights` and `workouts` tables.
+1. Run `supabase/schema.sql` in the Supabase SQL Editor to create the `weights` and `workouts` tables. Safe to re-run on an existing database — it only adds missing columns (e.g. `cardio_run_type`, `notes`).
 2. Copy `.env.example` to `.env` and fill in `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` (from Project Settings -> API).
 
 From the project root:
@@ -150,10 +150,13 @@ curl -X POST "http://localhost:8000/workouts" \
 ### WorkoutEntry
 - `lift_split` must be one of: `push`, `pull`, `legs`, `shoulders`, `arms`, `full_body`, `rest`, `other`
 - `secondary_muscle_group` is optional (blank values normalize to `null`)
-- If `cardio_done` is `false`, cardio fields are cleared
+- `notes` is an optional free-text field (blank values normalize to `null`)
+- If `cardio_done` is `false`, cardio fields (including `cardio_run_type`) are cleared
 - If `cardio_done` is `true`:
   - `cardio_type` is required
   - at least one of `cardio_distance_miles` or `cardio_duration_minutes` is required
+  - `cardio_run_type` (one of `easy`, `long`, `tempo`, `intervals`, `race`, `other`) is only kept when `cardio_type` is `running`; otherwise it's cleared
+- Pace (`min:sec /mi`) and weekly/monthly running mileage are derived client-side from `cardio_distance_miles` / `cardio_duration_minutes` — they aren't stored separately
 
 ## Database Notes
 

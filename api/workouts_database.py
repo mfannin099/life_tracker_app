@@ -62,6 +62,8 @@ def insert_workout(
     cardio_type: str | None,
     cardio_distance_miles: float | None,
     cardio_duration_minutes: int | None,
+    cardio_run_type: str | None,
+    notes: str | None,
     exercises: list[dict] | None = None,
 ):
     """Insert a workout entry, along with any exercises/sets."""
@@ -71,6 +73,8 @@ def insert_workout(
         secondary_muscle_group = secondary_muscle_group.strip() or None
     if cardio_type is not None:
         cardio_type = cardio_type.strip() or None
+    if notes is not None:
+        notes = notes.strip() or None
 
     response = (
         get_supabase()
@@ -85,6 +89,8 @@ def insert_workout(
                 "cardio_type": cardio_type,
                 "cardio_distance_miles": cardio_distance_miles,
                 "cardio_duration_minutes": cardio_duration_minutes,
+                "cardio_run_type": cardio_run_type,
+                "notes": notes,
             }
         )
         .execute()
@@ -100,7 +106,8 @@ def get_all_workouts():
         .table(TABLE)
         .select(
             "id,name,date,lift_split,secondary_muscle_group,cardio_done,"
-            "cardio_type,cardio_distance_miles,cardio_duration_minutes,created_at,"
+            "cardio_type,cardio_distance_miles,cardio_duration_minutes,"
+            "cardio_run_type,notes,created_at,"
             "workout_exercises(id,exercise_name,sort_order,"
             "exercise_sets(id,set_number,reps,weight))"
         )
@@ -132,6 +139,8 @@ def update_workout(
     cardio_type: str | None,
     cardio_distance_miles: float | None,
     cardio_duration_minutes: int | None,
+    cardio_run_type: str | None,
+    notes: str | None,
     exercises: list[dict] | None = None,
 ) -> bool:
     """Update a workout entry, replacing its exercises/sets. Returns True if a row was updated."""
@@ -141,6 +150,8 @@ def update_workout(
         secondary_muscle_group = secondary_muscle_group.strip() or None
     if cardio_type is not None:
         cardio_type = cardio_type.strip() or None
+    if notes is not None:
+        notes = notes.strip() or None
 
     response = (
         get_supabase()
@@ -155,6 +166,8 @@ def update_workout(
                 "cardio_type": cardio_type,
                 "cardio_distance_miles": cardio_distance_miles,
                 "cardio_duration_minutes": cardio_duration_minutes,
+                "cardio_run_type": cardio_run_type,
+                "notes": notes,
             }
         )
         .eq("id", workout_id)

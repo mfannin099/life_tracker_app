@@ -129,6 +129,10 @@ class WorkoutEntry(BaseModel):
     cardio_type: str | None = Field(default=None, description="e.g. running, cycling")
     cardio_distance_miles: float | None = Field(default=None, ge=0)
     cardio_duration_minutes: int | None = Field(default=None, ge=0)
+    cardio_run_type: Literal["easy", "long", "tempo", "intervals", "race", "other"] | None = Field(
+        default=None, description="Run workout type, only meaningful when cardio_type is 'running'"
+    )
+    notes: str | None = Field(default=None, description="Optional free-text notes for this workout")
     exercises: list[WorkoutExerciseEntry] = Field(default_factory=list, description="Exercises logged for this workout")
 
     @field_validator("date")
@@ -152,6 +156,14 @@ class WorkoutEntry(BaseModel):
         text = v.strip()
         return text if text else None
 
+    @field_validator("notes")
+    @classmethod
+    def normalize_notes(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        text = v.strip()
+        return text if text else None
+
     @field_validator("name")
     @classmethod
     def normalize_name(cls, v: str) -> str:
@@ -165,6 +177,7 @@ class WorkoutEntry(BaseModel):
             self.cardio_type = None
             self.cardio_distance_miles = None
             self.cardio_duration_minutes = None
+            self.cardio_run_type = None
             return self
 
         if not self.cardio_type:
@@ -174,6 +187,9 @@ class WorkoutEntry(BaseModel):
             raise ValueError(
                 "Provide cardio_distance_miles or cardio_duration_minutes when cardio_done is true"
             )
+
+        if self.cardio_type != "running":
+            self.cardio_run_type = None
         return self
 
 
@@ -266,6 +282,8 @@ async def add_workout(request: Request):
             entry.cardio_type,
             entry.cardio_distance_miles,
             entry.cardio_duration_minutes,
+            entry.cardio_run_type,
+            entry.notes,
             [exercise.model_dump() for exercise in entry.exercises],
         )
 
@@ -311,6 +329,8 @@ def edit_workout(workout_id: int, entry: WorkoutEntry):
             entry.cardio_type,
             entry.cardio_distance_miles,
             entry.cardio_duration_minutes,
+            entry.cardio_run_type,
+            entry.notes,
             [exercise.model_dump() for exercise in entry.exercises],
         )
         if not updated:

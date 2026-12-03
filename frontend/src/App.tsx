@@ -34,6 +34,8 @@ type Workout = {
   cardio_type: string | null;
   cardio_distance_miles: number | null;
   cardio_duration_minutes: number | null;
+  cardio_run_type: string | null;
+  notes: string | null;
   created_at: string;
   exercises: WorkoutExercise[];
 };
@@ -166,6 +168,70 @@ function countCardioInRange(workouts: Workout[], start: Date, end: Date): number
     const workoutDate = toDate(workout.date);
     return workoutDate >= start && workoutDate <= end && workout.cardio_done;
   }).length;
+}
+
+const RUN_TYPE_LABELS: Record<string, string> = {
+  easy: "Easy run",
+  long: "Long run",
+  tempo: "Tempo",
+  intervals: "Intervals",
+  race: "Race",
+  other: "Other",
+};
+
+function isRun(workout: Workout): boolean {
+  return workout.cardio_done && workout.cardio_type === "running";
+}
+
+// Pace in minutes-per-mile, formatted as the standard "M:SS /mi".
+function formatPace(distanceMiles: number | null | undefined, durationMinutes: number | null | undefined): string | null {
+  if (!distanceMiles || !durationMinutes || distanceMiles <= 0) return null;
+  const paceMinutes = durationMinutes / distanceMiles;
+  let minutes = Math.floor(paceMinutes);
+  let seconds = Math.round((paceMinutes - minutes) * 60);
+  if (seconds === 60) {
+    minutes += 1;
+    seconds = 0;
+  }
+  return `${minutes}:${String(seconds).padStart(2, "0")} /mi`;
+}
+
+function sumRunningMiles(workouts: Workout[], start: Date, end: Date): number {
+  return workouts
+    .filter((w) => isRun(w) && w.cardio_distance_miles && toDate(w.date) >= start && toDate(w.date) <= end)
+    .reduce((sum, w) => sum + (w.cardio_distance_miles ?? 0), 0);
+}
+
+function averageRunningPace(workouts: Workout[], start: Date, end: Date): string | null {
+  const runs = workouts.filter(
+    (w) => isRun(w) && w.cardio_distance_miles && w.cardio_duration_minutes && toDate(w.date) >= start && toDate(w.date) <= end,
+  );
+  const totalMiles = runs.reduce((sum, w) => sum + (w.cardio_distance_miles ?? 0), 0);
+  const totalMinutes = runs.reduce((sum, w) => sum + (w.cardio_duration_minutes ?? 0), 0);
+  return formatPace(totalMiles, totalMinutes);
+}
+
+function longestRunMiles(workouts: Workout[]): number {
+  return workouts
+    .filter((w) => isRun(w) && w.cardio_distance_miles)
+    .reduce((max, w) => Math.max(max, w.cardio_distance_miles ?? 0), 0);
+}
+
+type RunningDayBucket = { label: string; miles: number };
+
+function buildRunningWeekDays(workouts: Workout[], weekStart: Date): RunningDayBucket[] {
+  const labels = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  return labels.map((label, i) => {
+    const day = new Date(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate() + i);
+    const miles = workouts
+      .filter((w) => {
+        if (!isRun(w) || !w.cardio_distance_miles) return false;
+        const d = toDate(w.date);
+        return d.getFullYear() === day.getFullYear() && d.getMonth() === day.getMonth() && d.getDate() === day.getDate();
+      })
+      .reduce((sum, w) => sum + (w.cardio_distance_miles ?? 0), 0);
+    return { label, miles };
+  });
 }
 
 function calculateWorkoutStreaks(workouts: Workout[]) {
@@ -406,6 +472,8 @@ function App() {
     cardio_type: "",
     cardio_distance_miles: "",
     cardio_duration_minutes: "",
+    cardio_run_type: "",
+    notes: "",
   });
 
   const [weightForm, setWeightForm] = useState(resetWeightForm());
@@ -500,6 +568,9 @@ function App() {
             cardioDone && workoutForm.cardio_duration_minutes
               ? Number(workoutForm.cardio_duration_minutes)
               : null,
+          cardio_run_type:
+            cardioDone && workoutForm.cardio_type === "running" ? workoutForm.cardio_run_type || null : null,
+          notes: workoutForm.notes.trim() || null,
           exercises: draftExercises.map((draft) => {
             const setCount = Math.max(1, Number(draft.sets) || 1);
             const reps = Number(draft.reps) || 0;
@@ -580,6 +651,12 @@ function App() {
   const currentMonthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0);
   const workoutsThisMonth = countWorkoutsInRange(workouts, currentMonthStart, currentMonthEnd);
   const workoutStreaks = calculateWorkoutStreaks(workouts);
+  const runningMilesThisWeek = sumRunningMiles(workouts, weekStart, weekEnd);
+  const runningMilesThisMonth = sumRunningMiles(workouts, currentMonthStart, currentMonthEnd);
+  const runningAvgPaceThisWeek = averageRunningPace(workouts, weekStart, weekEnd);
+  const runningLongest = longestRunMiles(workouts);
+  const runningWeekDays = buildRunningWeekDays(workouts, weekStart);
+  const runningMaxDayMiles = Math.max(1, ...runningWeekDays.map((d) => d.miles));
 
   function renderMonthCalendar(monthDate: Date, workoutsForMonth: Workout[]) {
     const grid = buildMonthGrid(monthDate);
@@ -1186,6 +1263,7 @@ function App() {
                   <th>Secondary</th>
                   <th>Cardio</th>
                   <th>Exercises</th>
+                  <th>Notes</th>
                 </tr>
               </thead>
               <tbody>
@@ -1197,7 +1275,13 @@ function App() {
                     <td>{entry.secondary_muscle_group ?? "-"}</td>
                     <td>
                       {entry.cardio_done
-                        ? `${entry.cardio_type ?? "cardio"} (${entry.cardio_distance_miles ?? "-"} mi / ${entry.cardio_duration_minutes ?? "-"} min)`
+                        ? [
+                            `${entry.cardio_type ?? "cardio"} (${entry.cardio_distance_miles ?? "-"} mi / ${entry.cardio_duration_minutes ?? "-"} min)`,
+                            isRun(entry) ? formatPace(entry.cardio_distance_miles, entry.cardio_duration_minutes) : null,
+                            entry.cardio_run_type ? RUN_TYPE_LABELS[entry.cardio_run_type] ?? entry.cardio_run_type : null,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")
                         : "No"}
                     </td>
                     <td>
@@ -1216,6 +1300,7 @@ function App() {
                         "-"
                       )}
                     </td>
+                    <td>{entry.notes ?? "-"}</td>
                   </tr>
                 ))}
               </tbody>
@@ -1366,6 +1451,60 @@ function App() {
               }),
             )}
           </section>
+
+          <section className="workout-insights" aria-label="Running summary">
+            <div className="workout-insights-header">
+              <div>
+                <span className="insights-kicker">Running</span>
+                <h3 style={{ margin: "6px 0 0" }}>This Week</h3>
+              </div>
+              <div className="workout-insight-chip">
+                <span>This week</span>
+                <strong>{runningMilesThisWeek.toFixed(1)} mi</strong>
+              </div>
+            </div>
+
+            <div className="cardio-kpi-grid">
+              <div className="kpi-card">
+                <span>Miles This Week</span>
+                <strong>{runningMilesThisWeek.toFixed(1)}</strong>
+              </div>
+              <div className="kpi-card">
+                <span>Miles This Month</span>
+                <strong>{runningMilesThisMonth.toFixed(1)}</strong>
+              </div>
+              <div className="kpi-card">
+                <span>Avg Pace</span>
+                <strong>{runningAvgPaceThisWeek ?? "--"}</strong>
+              </div>
+              <div className="kpi-card">
+                <span>Longest Run</span>
+                <strong>{runningLongest > 0 ? `${runningLongest.toFixed(1)} mi` : "--"}</strong>
+              </div>
+            </div>
+
+            <div className="cardio-weekly-strip">
+              <div className="cardio-weekly-strip-head">
+                <span>Daily Mileage</span>
+                <strong>{formatMonthLabel(now)}, this week</strong>
+              </div>
+              <div className="cardio-weekly-bars">
+                {runningWeekDays.map((day) => (
+                  <div className="cardio-day" key={day.label}>
+                    <span className="cardio-day-label">{day.label}</span>
+                    <div className="cardio-day-bar-track">
+                      <div
+                        className="cardio-day-bar-fill"
+                        style={{ height: `${(day.miles / runningMaxDayMiles) * 100}%` }}
+                      />
+                    </div>
+                    <span className="cardio-day-meta">{day.miles > 0 ? day.miles.toFixed(1) : "-"}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </section>
+
           <form onSubmit={onWorkoutSubmit}>
             <label>Name</label>
             <input value={workoutForm.name} onChange={(e) => setWorkoutForm({ ...workoutForm, name: e.target.value })} required />
@@ -1417,6 +1556,35 @@ function App() {
             <input type="number" step="0.1" value={workoutForm.cardio_distance_miles} onChange={(e) => setWorkoutForm({ ...workoutForm, cardio_distance_miles: e.target.value })} />
             <label>Cardio Duration (minutes)</label>
             <input type="number" value={workoutForm.cardio_duration_minutes} onChange={(e) => setWorkoutForm({ ...workoutForm, cardio_duration_minutes: e.target.value })} />
+            {workoutForm.cardio_done === "true" && workoutForm.cardio_type === "running" ? (
+              <>
+                <label>Run Type</label>
+                <select
+                  value={workoutForm.cardio_run_type}
+                  onChange={(e) => setWorkoutForm({ ...workoutForm, cardio_run_type: e.target.value })}
+                >
+                  <option value="">Select</option>
+                  <option value="easy">Easy run</option>
+                  <option value="long">Long run</option>
+                  <option value="tempo">Tempo</option>
+                  <option value="intervals">Intervals</option>
+                  <option value="race">Race</option>
+                  <option value="other">Other</option>
+                </select>
+                {formatPace(Number(workoutForm.cardio_distance_miles) || null, Number(workoutForm.cardio_duration_minutes) || null) ? (
+                  <p className="form-hint">
+                    Pace: {formatPace(Number(workoutForm.cardio_distance_miles) || null, Number(workoutForm.cardio_duration_minutes) || null)}
+                  </p>
+                ) : null}
+              </>
+            ) : null}
+
+            <label>Notes (optional)</label>
+            <textarea
+              placeholder="How did it feel? Weather, shoes, anything worth remembering."
+              value={workoutForm.notes}
+              onChange={(e) => setWorkoutForm({ ...workoutForm, notes: e.target.value })}
+            />
 
             <label>Exercises (optional)</label>
             {draftExercises.length > 0 ? (
@@ -1483,6 +1651,19 @@ function App() {
                 {workout.lift_split}
                 {workout.secondary_muscle_group ? ` / ${workout.secondary_muscle_group}` : ""}
               </p>
+              {workout.cardio_done ? (
+                <p className="entry-meta">
+                  {workout.cardio_type ?? "cardio"}
+                  {workout.cardio_distance_miles ? ` · ${workout.cardio_distance_miles} mi` : ""}
+                  {workout.cardio_duration_minutes ? ` · ${workout.cardio_duration_minutes} min` : ""}
+                  {isRun(workout) ? (() => {
+                    const pace = formatPace(workout.cardio_distance_miles, workout.cardio_duration_minutes);
+                    return pace ? ` · ${pace}` : "";
+                  })() : ""}
+                  {workout.cardio_run_type ? ` · ${RUN_TYPE_LABELS[workout.cardio_run_type] ?? workout.cardio_run_type}` : ""}
+                </p>
+              ) : null}
+              {workout.notes ? <p className="entry-notes">{workout.notes}</p> : null}
               {workout.exercises.length > 0 ? (
                 <details className="exercise-summary">
                   <summary>{workout.exercises.length} exercise{workout.exercises.length > 1 ? "s" : ""}</summary>
