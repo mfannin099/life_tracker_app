@@ -234,6 +234,32 @@ function buildRunningWeekDays(workouts: Workout[], weekStart: Date): RunningDayB
   });
 }
 
+type RunningMonthlyBucket = {
+  key: string;
+  label: string;
+  monthStart: Date;
+  monthEnd: Date;
+  miles: number;
+  isCurrentMonth: boolean;
+};
+
+function buildRunningMonthlyBuckets(workouts: Workout[], now: Date): RunningMonthlyBucket[] {
+  const buckets: RunningMonthlyBucket[] = [];
+  for (let i = 5; i >= 0; i--) {
+    const cursor = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    const { start, end } = getMonthBounds(cursor);
+    buckets.push({
+      key: `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, "0")}`,
+      label: formatMonthLabel(start),
+      monthStart: start,
+      monthEnd: end,
+      miles: Math.round(sumRunningMiles(workouts, start, end) * 10) / 10,
+      isCurrentMonth: i === 0,
+    });
+  }
+  return buckets;
+}
+
 function calculateWorkoutStreaks(workouts: Workout[]) {
   const workoutDates = new Set(
     workouts.map((workout) => {
@@ -388,7 +414,7 @@ function computeWeightMonthOverMonthChange(buckets: WeightMonthlyBucket[]) {
   });
 }
 
-type AppView = "dashboard" | "all_weights" | "all_workouts";
+type AppView = "dashboard" | "all_weights" | "all_workouts" | "running";
 
 function BottomNav({ view, setView }: { view: AppView; setView: (view: AppView) => void }) {
   const tabs: { key: AppView; label: string; icon: ReactNode }[] = [
@@ -423,6 +449,20 @@ function BottomNav({ view, setView }: { view: AppView; setView: (view: AppView) 
         </svg>
       ),
     },
+    {
+      key: "running",
+      label: "Running",
+      icon: (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <circle cx="14.5" cy="4.5" r="1.6" fill="currentColor" stroke="none" />
+          <path d="M10.5 8.5 13 11l-1 4 3 4.5" />
+          <path d="M13 11l4-1.5 2 2" />
+          <path d="M9.5 12 6 14.5" />
+          <path d="M12 15l-2.5 1.5-1 3.5" />
+          <path d="M15 15l2 3.5" />
+        </svg>
+      ),
+    },
   ];
 
   return (
@@ -452,6 +492,7 @@ function App() {
   const [workoutSuccess, setWorkoutSuccess] = useState("");
   const [weightsPage, setWeightsPage] = useState(0);
   const [workoutsPage, setWorkoutsPage] = useState(0);
+  const [runningPage, setRunningPage] = useState(0);
   const [expandedMonth, setExpandedMonth] = useState<string | null>(null);
 
   const STORED_NAME_KEY = "fitnessTracker.name";
@@ -1328,6 +1369,144 @@ function App() {
               className="ghost"
               onClick={() => setWorkoutsPage(Math.min(totalWorkoutPages - 1, workoutsPage + 1))}
               disabled={workoutsPage >= totalWorkoutPages - 1}
+            >
+              Next →
+            </button>
+          </div>
+        </section>
+      </main>
+    );
+  }
+
+  if (view === "running") {
+    const runningWorkouts = allWorkouts.filter(isRun);
+    const runningMonthlyBuckets = buildRunningMonthlyBuckets(workouts, now);
+    const runningMaxMonthlyMiles = Math.max(1, ...runningMonthlyBuckets.map((b) => b.miles));
+
+    const itemsPerPage = 15;
+    const totalRunningPages = Math.max(1, Math.ceil(runningWorkouts.length / itemsPerPage));
+    const paginatedRuns = runningWorkouts.slice(runningPage * itemsPerPage, (runningPage + 1) * itemsPerPage);
+
+    return (
+      <main>
+        <BottomNav view={view} setView={setView} />
+        <header className="page-header">
+          <h1>Running</h1>
+          <p>Pace, mileage, and trends over time.</p>
+        </header>
+        <section className="section">
+          <button type="button" className="ghost" onClick={() => setView("dashboard")}>
+            Back to Dashboard
+          </button>
+
+          <div className="cardio-kpi-grid" style={{ marginTop: "20px" }}>
+            <div className="kpi-card">
+              <span>Miles This Week</span>
+              <strong>{runningMilesThisWeek.toFixed(1)}</strong>
+            </div>
+            <div className="kpi-card">
+              <span>Miles This Month</span>
+              <strong>{runningMilesThisMonth.toFixed(1)}</strong>
+            </div>
+            <div className="kpi-card">
+              <span>Avg Pace</span>
+              <strong>{runningAvgPaceThisWeek ?? "--"}</strong>
+            </div>
+            <div className="kpi-card">
+              <span>Longest Run</span>
+              <strong>{runningLongest > 0 ? `${runningLongest.toFixed(1)} mi` : "--"}</strong>
+            </div>
+          </div>
+
+          <div className="cardio-weekly-strip">
+            <div className="cardio-weekly-strip-head">
+              <span>Daily Mileage</span>
+              <strong>{formatMonthLabel(now)}, this week</strong>
+            </div>
+            <div className="cardio-weekly-bars">
+              {runningWeekDays.map((day) => (
+                <div className="cardio-day" key={day.label}>
+                  <span className="cardio-day-label">{day.label}</span>
+                  <div className="cardio-day-bar-track">
+                    <div
+                      className="cardio-day-bar-fill"
+                      style={{ height: `${(day.miles / runningMaxDayMiles) * 100}%` }}
+                    />
+                  </div>
+                  <span className="cardio-day-meta">{day.miles > 0 ? day.miles.toFixed(1) : "-"}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div style={{ marginTop: "20px", marginBottom: "10px" }}>
+            <h3 style={{ marginTop: 0 }}>Monthly Mileage</h3>
+            <ResponsiveContainer width="100%" height={260}>
+              <BarChart data={runningMonthlyBuckets} margin={{ top: 5, right: 20, left: 0, bottom: 5 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#333338" />
+                <XAxis dataKey="label" stroke="#9fb0c9" fontSize={12} />
+                <YAxis stroke="#9fb0c9" fontSize={12} domain={[0, Math.ceil(runningMaxMonthlyMiles * 1.1)]} />
+                <Tooltip
+                  contentStyle={{ background: "#18181b", border: "1px solid #333338", borderRadius: 8 }}
+                  formatter={(value) => [`${Number(value)} mi`, "Miles"]}
+                />
+                <Bar dataKey="miles" fill="#fb923c" radius={[4, 4, 0, 0]} maxBarSize={56} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+
+          <h3>All Runs</h3>
+          <div className="table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Date</th>
+                  <th>Distance</th>
+                  <th>Duration</th>
+                  <th>Pace</th>
+                  <th>Run Type</th>
+                  <th>Notes</th>
+                </tr>
+              </thead>
+              <tbody>
+                {paginatedRuns.map((entry) => (
+                  <tr key={entry.id}>
+                    <td>{entry.name}</td>
+                    <td>{entry.date}</td>
+                    <td>{entry.cardio_distance_miles ?? "-"} mi</td>
+                    <td>{entry.cardio_duration_minutes ?? "-"} min</td>
+                    <td>{formatPace(entry.cardio_distance_miles, entry.cardio_duration_minutes) ?? "-"}</td>
+                    <td>{entry.cardio_run_type ? RUN_TYPE_LABELS[entry.cardio_run_type] ?? entry.cardio_run_type : "-"}</td>
+                    <td>{entry.notes ?? "-"}</td>
+                  </tr>
+                ))}
+                {paginatedRuns.length === 0 ? (
+                  <tr>
+                    <td colSpan={7}>No runs logged yet.</td>
+                  </tr>
+                ) : null}
+              </tbody>
+            </table>
+          </div>
+
+          <div style={{ marginTop: "20px", display: "flex", gap: "10px", justifyContent: "center", alignItems: "center" }}>
+            <button
+              type="button"
+              className="ghost"
+              onClick={() => setRunningPage(Math.max(0, runningPage - 1))}
+              disabled={runningPage === 0}
+            >
+              ← Previous
+            </button>
+            <span style={{ margin: "0 10px", fontSize: "0.9rem" }}>
+              Page {runningPage + 1} of {totalRunningPages}
+            </span>
+            <button
+              type="button"
+              className="ghost"
+              onClick={() => setRunningPage(Math.min(totalRunningPages - 1, runningPage + 1))}
+              disabled={runningPage >= totalRunningPages - 1}
             >
               Next →
             </button>
