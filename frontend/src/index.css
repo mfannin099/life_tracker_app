@@ -490,6 +490,31 @@ h3 {
   margin-bottom: 14px;
 }
 
+.workout-insights-toggle {
+  width: 100%;
+  margin-top: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.workout-insights-toggle:hover,
+.workout-insights-toggle:active {
+  transform: none;
+  box-shadow: none;
+  filter: none;
+}
+
+.workout-insight-chip-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
 .insights-kicker {
   display: inline-block;
   font-size: 0.72rem;

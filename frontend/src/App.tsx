@@ -482,6 +482,9 @@ function App() {
   const [exerciseInput, setExerciseInput] = useState<DraftExercise>(emptyDraftExercise());
   const [confirmDeleteWeightId, setConfirmDeleteWeightId] = useState<number | null>(null);
   const [confirmDeleteWorkoutId, setConfirmDeleteWorkoutId] = useState<number | null>(null);
+  const [showConsistencyInsights, setShowConsistencyInsights] = useState(false);
+  const [showRunningInsights, setShowRunningInsights] = useState(false);
+  const [showExerciseFields, setShowExerciseFields] = useState(false);
 
   function addDraftExercise() {
     if (!exerciseInput.name.trim()) return;
@@ -592,6 +595,7 @@ function App() {
       setWorkoutForm(resetWorkoutForm());
       setDraftExercises([]);
       setExerciseInput(emptyDraftExercise());
+      setShowExerciseFields(false);
       await loadWorkouts();
     } catch (err) {
       setWorkoutError(`Failed to add workout: ${err instanceof Error ? err.message : String(err)}`);
@@ -1413,96 +1417,120 @@ function App() {
             View All Workouts Table
           </button>
           <section className="workout-insights" aria-label="Workout consistency summary">
-            <div className="workout-insights-header">
+            <button
+              type="button"
+              className="workout-insights-header workout-insights-toggle"
+              onClick={() => setShowConsistencyInsights((v) => !v)}
+              aria-expanded={showConsistencyInsights}
+            >
               <div>
                 <span className="insights-kicker">Workout Consistency</span>
                 <h3 style={{ margin: "6px 0 0" }}>{formatMonthLabel(now)}</h3>
               </div>
-              <div className="workout-insight-chip">
-                <span>This week</span>
-                <strong>{workoutsThisWeek}</strong>
+              <div className="workout-insight-chip-group">
+                <div className="workout-insight-chip">
+                  <span>This week</span>
+                  <strong>{workoutsThisWeek}</strong>
+                </div>
+                <span className="month-accordion-chevron">{showConsistencyInsights ? "−" : "+"}</span>
               </div>
-            </div>
+            </button>
 
-            <div className="workout-stats-grid">
-              <article className="workout-stat-card">
-                <span>Workouts This Week</span>
-                <strong>{workoutsThisWeek}</strong>
-              </article>
-              <article className="workout-stat-card">
-                <span>Workouts This Month</span>
-                <strong>{workoutsThisMonth}</strong>
-              </article>
-              <article className="workout-stat-card">
-                <span>Current Streak</span>
-                <strong>{workoutStreaks.currentStreak} days</strong>
-              </article>
-              <article className="workout-stat-card">
-                <span>Longest Streak</span>
-                <strong>{workoutStreaks.longestStreak} days</strong>
-              </article>
-            </div>
+            {showConsistencyInsights ? (
+              <>
+                <div className="workout-stats-grid">
+                  <article className="workout-stat-card">
+                    <span>Workouts This Week</span>
+                    <strong>{workoutsThisWeek}</strong>
+                  </article>
+                  <article className="workout-stat-card">
+                    <span>Workouts This Month</span>
+                    <strong>{workoutsThisMonth}</strong>
+                  </article>
+                  <article className="workout-stat-card">
+                    <span>Current Streak</span>
+                    <strong>{workoutStreaks.currentStreak} days</strong>
+                  </article>
+                  <article className="workout-stat-card">
+                    <span>Longest Streak</span>
+                    <strong>{workoutStreaks.longestStreak} days</strong>
+                  </article>
+                </div>
 
-            {renderMonthCalendar(
-              now,
-              workouts.filter((workout) => {
-                const workoutDate = toDate(workout.date);
-                return workoutDate >= currentMonthStart && workoutDate <= currentMonthEnd;
-              }),
-            )}
+                {renderMonthCalendar(
+                  now,
+                  workouts.filter((workout) => {
+                    const workoutDate = toDate(workout.date);
+                    return workoutDate >= currentMonthStart && workoutDate <= currentMonthEnd;
+                  }),
+                )}
+              </>
+            ) : null}
           </section>
 
           <section className="workout-insights" aria-label="Running summary">
-            <div className="workout-insights-header">
+            <button
+              type="button"
+              className="workout-insights-header workout-insights-toggle"
+              onClick={() => setShowRunningInsights((v) => !v)}
+              aria-expanded={showRunningInsights}
+            >
               <div>
                 <span className="insights-kicker">Running</span>
                 <h3 style={{ margin: "6px 0 0" }}>This Week</h3>
               </div>
-              <div className="workout-insight-chip">
-                <span>This week</span>
-                <strong>{runningMilesThisWeek.toFixed(1)} mi</strong>
+              <div className="workout-insight-chip-group">
+                <div className="workout-insight-chip">
+                  <span>This week</span>
+                  <strong>{runningMilesThisWeek.toFixed(1)} mi</strong>
+                </div>
+                <span className="month-accordion-chevron">{showRunningInsights ? "−" : "+"}</span>
               </div>
-            </div>
+            </button>
 
-            <div className="cardio-kpi-grid">
-              <div className="kpi-card">
-                <span>Miles This Week</span>
-                <strong>{runningMilesThisWeek.toFixed(1)}</strong>
-              </div>
-              <div className="kpi-card">
-                <span>Miles This Month</span>
-                <strong>{runningMilesThisMonth.toFixed(1)}</strong>
-              </div>
-              <div className="kpi-card">
-                <span>Avg Pace</span>
-                <strong>{runningAvgPaceThisWeek ?? "--"}</strong>
-              </div>
-              <div className="kpi-card">
-                <span>Longest Run</span>
-                <strong>{runningLongest > 0 ? `${runningLongest.toFixed(1)} mi` : "--"}</strong>
-              </div>
-            </div>
-
-            <div className="cardio-weekly-strip">
-              <div className="cardio-weekly-strip-head">
-                <span>Daily Mileage</span>
-                <strong>{formatMonthLabel(now)}, this week</strong>
-              </div>
-              <div className="cardio-weekly-bars">
-                {runningWeekDays.map((day) => (
-                  <div className="cardio-day" key={day.label}>
-                    <span className="cardio-day-label">{day.label}</span>
-                    <div className="cardio-day-bar-track">
-                      <div
-                        className="cardio-day-bar-fill"
-                        style={{ height: `${(day.miles / runningMaxDayMiles) * 100}%` }}
-                      />
-                    </div>
-                    <span className="cardio-day-meta">{day.miles > 0 ? day.miles.toFixed(1) : "-"}</span>
+            {showRunningInsights ? (
+              <>
+                <div className="cardio-kpi-grid">
+                  <div className="kpi-card">
+                    <span>Miles This Week</span>
+                    <strong>{runningMilesThisWeek.toFixed(1)}</strong>
                   </div>
-                ))}
-              </div>
-            </div>
+                  <div className="kpi-card">
+                    <span>Miles This Month</span>
+                    <strong>{runningMilesThisMonth.toFixed(1)}</strong>
+                  </div>
+                  <div className="kpi-card">
+                    <span>Avg Pace</span>
+                    <strong>{runningAvgPaceThisWeek ?? "--"}</strong>
+                  </div>
+                  <div className="kpi-card">
+                    <span>Longest Run</span>
+                    <strong>{runningLongest > 0 ? `${runningLongest.toFixed(1)} mi` : "--"}</strong>
+                  </div>
+                </div>
+
+                <div className="cardio-weekly-strip">
+                  <div className="cardio-weekly-strip-head">
+                    <span>Daily Mileage</span>
+                    <strong>{formatMonthLabel(now)}, this week</strong>
+                  </div>
+                  <div className="cardio-weekly-bars">
+                    {runningWeekDays.map((day) => (
+                      <div className="cardio-day" key={day.label}>
+                        <span className="cardio-day-label">{day.label}</span>
+                        <div className="cardio-day-bar-track">
+                          <div
+                            className="cardio-day-bar-fill"
+                            style={{ height: `${(day.miles / runningMaxDayMiles) * 100}%` }}
+                          />
+                        </div>
+                        <span className="cardio-day-meta">{day.miles > 0 ? day.miles.toFixed(1) : "-"}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </>
+            ) : null}
           </section>
 
           <form onSubmit={onWorkoutSubmit}>
@@ -1602,38 +1630,45 @@ function App() {
                 ))}
               </ul>
             ) : null}
-            <label>Exercise Name</label>
-            <input
-              placeholder="e.g. Bench Press"
-              value={exerciseInput.name}
-              onChange={(e) => setExerciseInput({ ...exerciseInput, name: e.target.value })}
-            />
-            <label>Sets</label>
-            <input
-              type="number"
-              min="1"
-              value={exerciseInput.sets}
-              onChange={(e) => setExerciseInput({ ...exerciseInput, sets: e.target.value })}
-            />
-            <label>Reps</label>
-            <input
-              type="number"
-              min="1"
-              value={exerciseInput.reps}
-              onChange={(e) => setExerciseInput({ ...exerciseInput, reps: e.target.value })}
-            />
-            <label>Weight (lb, optional)</label>
-            <input
-              type="number"
-              step="0.5"
-              min="0"
-              placeholder="Optional"
-              value={exerciseInput.weight}
-              onChange={(e) => setExerciseInput({ ...exerciseInput, weight: e.target.value })}
-            />
-            <button type="button" className="ghost" onClick={addDraftExercise}>
-              + Add exercise
+            <button type="button" className="ghost" onClick={() => setShowExerciseFields((v) => !v)}>
+              {showExerciseFields ? "− Hide exercise fields" : "+ Log exercises"}
             </button>
+            {showExerciseFields ? (
+              <>
+                <label>Exercise Name</label>
+                <input
+                  placeholder="e.g. Bench Press"
+                  value={exerciseInput.name}
+                  onChange={(e) => setExerciseInput({ ...exerciseInput, name: e.target.value })}
+                />
+                <label>Sets</label>
+                <input
+                  type="number"
+                  min="1"
+                  value={exerciseInput.sets}
+                  onChange={(e) => setExerciseInput({ ...exerciseInput, sets: e.target.value })}
+                />
+                <label>Reps</label>
+                <input
+                  type="number"
+                  min="1"
+                  value={exerciseInput.reps}
+                  onChange={(e) => setExerciseInput({ ...exerciseInput, reps: e.target.value })}
+                />
+                <label>Weight (lb, optional)</label>
+                <input
+                  type="number"
+                  step="0.5"
+                  min="0"
+                  placeholder="Optional"
+                  value={exerciseInput.weight}
+                  onChange={(e) => setExerciseInput({ ...exerciseInput, weight: e.target.value })}
+                />
+                <button type="button" className="ghost" onClick={addDraftExercise}>
+                  + Add exercise
+                </button>
+              </>
+            ) : null}
 
             <button type="submit">Add Workout</button>
           </form>
