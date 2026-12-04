@@ -75,6 +75,56 @@ type WeightChartRow = {
 // different ports, so default to the FastAPI dev server unless overridden.
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? (import.meta.env.PROD ? "" : "http://localhost:8000");
 
+type ApiValidationError = { type?: string; loc?: (string | number)[]; msg?: string };
+
+function humanizeFieldName(field: string): string {
+  const spaced = field.replace(/_/g, " ");
+  return spaced.charAt(0).toUpperCase() + spaced.slice(1);
+}
+
+// FastAPI/Pydantic errors point at a field via `loc`, e.g. ["weight"] or, for
+// a set inside an exercise, ["exercises", 1, "sets", 0, "reps"]. This turns
+// that into a short phrase a person can act on instead of a raw error path.
+function describeFieldLocation(loc: (string | number)[]): string | null {
+  if (loc[0] === "exercises" && typeof loc[1] === "number") {
+    const exerciseLabel = `Exercise ${loc[1] + 1}`;
+    if (loc[2] === "sets" && typeof loc[3] === "number") {
+      return `${exerciseLabel}, set ${loc[3] + 1}`;
+    }
+    return exerciseLabel;
+  }
+  const fieldParts = loc.filter((part): part is string => typeof part === "string" && part !== "body");
+  const field = fieldParts[fieldParts.length - 1];
+  return field ? humanizeFieldName(field) : null;
+}
+
+function describeValidationError(err: ApiValidationError): string {
+  const message = (err.msg ?? "Invalid value").replace(/^Value error,\s*/, "");
+  const label = describeFieldLocation(err.loc ?? []);
+  if (label && !message.toLowerCase().startsWith(label.toLowerCase())) {
+    return `${label}: ${message}`;
+  }
+  return message;
+}
+
+// The API reports failures as JSON ({"detail": "..."} or a list of
+// Pydantic validation errors); this turns that into one readable sentence
+// instead of showing the raw response body to the user.
+function extractErrorMessage(responseText: string, fallback: string): string {
+  try {
+    const detail = JSON.parse(responseText)?.detail;
+    if (typeof detail === "string" && detail.trim()) {
+      return detail;
+    }
+    if (Array.isArray(detail) && detail.length > 0) {
+      return detail.map(describeValidationError).join("; ");
+    }
+  } catch {
+    // Not JSON (e.g. an HTML error page) -- fall through to the fallback.
+  }
+  return fallback;
+}
+
 function toSortableDate(value: string): number {
   const [month, day, year] = value.split("-").map(Number);
   return new Date(year, month - 1, day).getTime();
@@ -574,7 +624,9 @@ function App() {
       });
       if (!response.ok) {
         const text = await response.text();
-        setWeightError(`Failed to ${isEditing ? "update" : "add"} weight (${response.status}): ${text}`);
+        setWeightError(
+          extractErrorMessage(text, `Couldn't ${isEditing ? "update" : "add"} this weight entry. Please check the fields and try again.`)
+        );
         return;
       }
       setWeightSuccess(`✓ Weight ${isEditing ? "updated" : "added"} for ${weightForm.name}!`);
@@ -582,8 +634,8 @@ function App() {
       setWeightForm(resetWeightForm());
       setEditingWeightId(null);
       await loadWeights();
-    } catch (err) {
-      setWeightError(`Failed to ${isEditing ? "update" : "add"} weight: ${err instanceof Error ? err.message : String(err)}`);
+    } catch {
+      setWeightError("Couldn't reach the server. Check your connection and try again.");
     }
   }
 
@@ -664,7 +716,9 @@ function App() {
       });
       if (!response.ok) {
         const text = await response.text();
-        setWorkoutError(`Failed to ${isEditing ? "update" : "add"} workout (${response.status}): ${text}`);
+        setWorkoutError(
+          extractErrorMessage(text, `Couldn't ${isEditing ? "update" : "add"} this workout. Please check the fields and try again.`)
+        );
         return;
       }
       setWorkoutSuccess(`✓ Workout ${isEditing ? "updated" : "logged"} for ${workoutForm.name}!`);
@@ -675,8 +729,8 @@ function App() {
       setShowExerciseFields(false);
       setEditingWorkoutId(null);
       await loadWorkouts();
-    } catch (err) {
-      setWorkoutError(`Failed to ${isEditing ? "update" : "add"} workout: ${err instanceof Error ? err.message : String(err)}`);
+    } catch {
+      setWorkoutError("Couldn't reach the server. Check your connection and try again.");
     }
   }
 
