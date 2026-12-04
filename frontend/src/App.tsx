@@ -507,9 +507,9 @@ function App() {
   const resetWorkoutForm = () => ({
     name: getStoredName(),
     date: todayDateString(),
+    log_type: "" as "" | "lift" | "cardio" | "both" | "rest",
     lift_split: "push",
     secondary_muscle_group: "",
-    cardio_done: "false",
     cardio_type: "",
     cardio_distance_miles: "",
     cardio_duration_minutes: "",
@@ -591,7 +591,17 @@ function App() {
     e.preventDefault();
     setWorkoutError("");
     setWorkoutSuccess("");
-    const cardioDone = workoutForm.cardio_done === "true";
+
+    if (!workoutForm.log_type) {
+      setWorkoutError("Choose what you logged today: Lift, Cardio, Both, or Rest.");
+      return;
+    }
+
+    const loggedLift = workoutForm.log_type === "lift" || workoutForm.log_type === "both";
+    const cardioDone = workoutForm.log_type === "cardio" || workoutForm.log_type === "both";
+    // A cardio-only or rest day has no lift split of its own; "rest" is what
+    // the calendar/analytics already treat as "no lift happened."
+    const liftSplit = loggedLift ? workoutForm.lift_split : "rest";
 
     try {
       const response = await fetch(`${API_BASE}/workouts`, {
@@ -600,8 +610,8 @@ function App() {
         body: JSON.stringify({
           name: workoutForm.name,
           date: workoutForm.date,
-          lift_split: workoutForm.lift_split,
-          secondary_muscle_group: workoutForm.secondary_muscle_group || null,
+          lift_split: liftSplit,
+          secondary_muscle_group: loggedLift ? workoutForm.secondary_muscle_group || null : null,
           cardio_done: cardioDone,
           cardio_type: cardioDone ? workoutForm.cardio_type || null : null,
           cardio_distance_miles:
@@ -615,15 +625,17 @@ function App() {
           cardio_run_type:
             cardioDone && workoutForm.cardio_type === "running" ? workoutForm.cardio_run_type || null : null,
           notes: workoutForm.notes.trim() || null,
-          exercises: draftExercises.map((draft) => {
-            const setCount = Math.max(1, Number(draft.sets) || 1);
-            const reps = Number(draft.reps) || 0;
-            const weight = draft.weight ? Number(draft.weight) : null;
-            return {
-              exercise_name: draft.name,
-              sets: Array.from({ length: setCount }, () => ({ reps, weight })),
-            };
-          }),
+          exercises: loggedLift
+            ? draftExercises.map((draft) => {
+                const setCount = Math.max(1, Number(draft.sets) || 1);
+                const reps = Number(draft.reps) || 0;
+                const weight = draft.weight ? Number(draft.weight) : null;
+                return {
+                  exercise_name: draft.name,
+                  sets: Array.from({ length: setCount }, () => ({ reps, weight })),
+                };
+              })
+            : [],
         }),
       });
       if (!response.ok) {
@@ -1717,71 +1729,93 @@ function App() {
             <input value={workoutForm.name} onChange={(e) => setWorkoutForm({ ...workoutForm, name: e.target.value })} required />
             <label>Date (mm-dd-yyyy)</label>
             <input value={workoutForm.date} onChange={(e) => setWorkoutForm({ ...workoutForm, date: e.target.value })} required />
-            <label>Lift Split</label>
-            <select value={workoutForm.lift_split} onChange={(e) => setWorkoutForm({ ...workoutForm, lift_split: e.target.value })}>
-              <option value="push">Push</option>
-              <option value="pull">Pull</option>
-              <option value="legs">Legs</option>
-              <option value="shoulders">Shoulders</option>
-              <option value="arms">Arms</option>
-              <option value="full_body">Full Body</option>
-              <option value="rest">Rest</option>
-              <option value="other">Other</option>
-            </select>
-            <label>Secondary Muscle Group</label>
-            <select value={workoutForm.secondary_muscle_group ?? ""} onChange={(e) => setWorkoutForm({ ...workoutForm, secondary_muscle_group: e.target.value })}>
-              <option value="">None</option>
-              <option value="push">Push</option>
-              <option value="pull">Pull</option>
-              <option value="legs">Legs</option>
-              <option value="shoulders">Shoulders</option>
-              <option value="arms">Arms</option>
-              <option value="full_body">Full Body</option>
-              <option value="rest">Rest</option>
-              <option value="other">Other</option>
-              <option value="biceps">Biceps</option>
-              <option value="triceps">Triceps</option>
-              <option value="core">Core</option>
-            </select>
-            <label>Cardio Done?</label>
-            <select value={workoutForm.cardio_done} onChange={(e) => setWorkoutForm({ ...workoutForm, cardio_done: e.target.value })}>
-              <option value="false">No</option>
-              <option value="true">Yes</option>
-            </select>
-            <label>Cardio Type</label>
-            <select value={workoutForm.cardio_type} onChange={(e) => setWorkoutForm({ ...workoutForm, cardio_type: e.target.value })}>
-              <option value="">Select</option>
-              <option value="running">Running</option>
-              <option value="walking">Walking</option>
-              <option value="biking">Biking</option>
-              <option value="swimming">Swimming</option>
-              <option value="sports">Sports</option>
-              <option value="stair_master">Stair Master</option>
-              <option value="other">Other</option>
-            </select>
-            <label>Cardio Distance (miles)</label>
-            <input type="number" step="0.1" value={workoutForm.cardio_distance_miles} onChange={(e) => setWorkoutForm({ ...workoutForm, cardio_distance_miles: e.target.value })} />
-            <label>Cardio Duration (minutes)</label>
-            <input type="number" value={workoutForm.cardio_duration_minutes} onChange={(e) => setWorkoutForm({ ...workoutForm, cardio_duration_minutes: e.target.value })} />
-            {workoutForm.cardio_done === "true" && workoutForm.cardio_type === "running" ? (
-              <>
-                <label>Run Type</label>
-                <select
-                  value={workoutForm.cardio_run_type}
-                  onChange={(e) => setWorkoutForm({ ...workoutForm, cardio_run_type: e.target.value })}
+
+            <label>What did you log today?</label>
+            <div className="log-type-row">
+              {([
+                ["lift", "Lift"],
+                ["cardio", "Cardio"],
+                ["both", "Both"],
+                ["rest", "Rest"],
+              ] as const).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  className={`log-type-button${workoutForm.log_type === key ? " active" : ""}`}
+                  onClick={() => setWorkoutForm({ ...workoutForm, log_type: key })}
                 >
-                  <option value="">Select</option>
-                  <option value="easy">Easy run</option>
-                  <option value="long">Long run</option>
-                  <option value="tempo">Tempo</option>
-                  <option value="intervals">Intervals</option>
-                  <option value="race">Race</option>
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            {workoutForm.log_type === "lift" || workoutForm.log_type === "both" ? (
+              <>
+                <label>Lift Split</label>
+                <select value={workoutForm.lift_split} onChange={(e) => setWorkoutForm({ ...workoutForm, lift_split: e.target.value })}>
+                  <option value="push">Push</option>
+                  <option value="pull">Pull</option>
+                  <option value="legs">Legs</option>
+                  <option value="shoulders">Shoulders</option>
+                  <option value="arms">Arms</option>
+                  <option value="full_body">Full Body</option>
                   <option value="other">Other</option>
                 </select>
-                {formatPace(Number(workoutForm.cardio_distance_miles) || null, Number(workoutForm.cardio_duration_minutes) || null) ? (
-                  <p className="form-hint">
-                    Pace: {formatPace(Number(workoutForm.cardio_distance_miles) || null, Number(workoutForm.cardio_duration_minutes) || null)}
-                  </p>
+                <label>Secondary Muscle Group</label>
+                <select value={workoutForm.secondary_muscle_group ?? ""} onChange={(e) => setWorkoutForm({ ...workoutForm, secondary_muscle_group: e.target.value })}>
+                  <option value="">None</option>
+                  <option value="push">Push</option>
+                  <option value="pull">Pull</option>
+                  <option value="legs">Legs</option>
+                  <option value="shoulders">Shoulders</option>
+                  <option value="arms">Arms</option>
+                  <option value="full_body">Full Body</option>
+                  <option value="other">Other</option>
+                  <option value="biceps">Biceps</option>
+                  <option value="triceps">Triceps</option>
+                  <option value="core">Core</option>
+                </select>
+              </>
+            ) : null}
+
+            {workoutForm.log_type === "cardio" || workoutForm.log_type === "both" ? (
+              <>
+                <label>Cardio Type</label>
+                <select value={workoutForm.cardio_type} onChange={(e) => setWorkoutForm({ ...workoutForm, cardio_type: e.target.value })}>
+                  <option value="">Select</option>
+                  <option value="running">Running</option>
+                  <option value="walking">Walking</option>
+                  <option value="biking">Biking</option>
+                  <option value="swimming">Swimming</option>
+                  <option value="sports">Sports</option>
+                  <option value="stair_master">Stair Master</option>
+                  <option value="other">Other</option>
+                </select>
+                <label>Cardio Distance (miles)</label>
+                <input type="number" step="0.1" value={workoutForm.cardio_distance_miles} onChange={(e) => setWorkoutForm({ ...workoutForm, cardio_distance_miles: e.target.value })} />
+                <label>Cardio Duration (minutes)</label>
+                <input type="number" value={workoutForm.cardio_duration_minutes} onChange={(e) => setWorkoutForm({ ...workoutForm, cardio_duration_minutes: e.target.value })} />
+                {workoutForm.cardio_type === "running" ? (
+                  <>
+                    <label>Run Type</label>
+                    <select
+                      value={workoutForm.cardio_run_type}
+                      onChange={(e) => setWorkoutForm({ ...workoutForm, cardio_run_type: e.target.value })}
+                    >
+                      <option value="">Select</option>
+                      <option value="easy">Easy run</option>
+                      <option value="long">Long run</option>
+                      <option value="tempo">Tempo</option>
+                      <option value="intervals">Intervals</option>
+                      <option value="race">Race</option>
+                      <option value="other">Other</option>
+                    </select>
+                    {formatPace(Number(workoutForm.cardio_distance_miles) || null, Number(workoutForm.cardio_duration_minutes) || null) ? (
+                      <p className="form-hint">
+                        Pace: {formatPace(Number(workoutForm.cardio_distance_miles) || null, Number(workoutForm.cardio_duration_minutes) || null)}
+                      </p>
+                    ) : null}
+                  </>
                 ) : null}
               </>
             ) : null}
@@ -1793,59 +1827,63 @@ function App() {
               onChange={(e) => setWorkoutForm({ ...workoutForm, notes: e.target.value })}
             />
 
-            <label>Exercises (optional)</label>
-            {draftExercises.length > 0 ? (
-              <ul className="exercise-draft-list">
-                {draftExercises.map((ex, i) => (
-                  <li key={i}>
-                    <span>
-                      {ex.name} — {ex.sets} sets × {ex.reps} reps
-                      {ex.weight ? ` @ ${ex.weight} lb` : ""}
-                    </span>
-                    <button type="button" className="ghost" onClick={() => removeDraftExercise(i)}>
-                      ✕
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-            <button type="button" className="ghost" onClick={() => setShowExerciseFields((v) => !v)}>
-              {showExerciseFields ? "− Hide exercise fields" : "+ Log exercises"}
-            </button>
-            {showExerciseFields ? (
+            {workoutForm.log_type === "lift" || workoutForm.log_type === "both" ? (
               <>
-                <label>Exercise Name</label>
-                <input
-                  placeholder="e.g. Bench Press"
-                  value={exerciseInput.name}
-                  onChange={(e) => setExerciseInput({ ...exerciseInput, name: e.target.value })}
-                />
-                <label>Sets</label>
-                <input
-                  type="number"
-                  min="1"
-                  value={exerciseInput.sets}
-                  onChange={(e) => setExerciseInput({ ...exerciseInput, sets: e.target.value })}
-                />
-                <label>Reps</label>
-                <input
-                  type="number"
-                  min="1"
-                  value={exerciseInput.reps}
-                  onChange={(e) => setExerciseInput({ ...exerciseInput, reps: e.target.value })}
-                />
-                <label>Weight (lb, optional)</label>
-                <input
-                  type="number"
-                  step="0.5"
-                  min="0"
-                  placeholder="Optional"
-                  value={exerciseInput.weight}
-                  onChange={(e) => setExerciseInput({ ...exerciseInput, weight: e.target.value })}
-                />
-                <button type="button" className="ghost" onClick={addDraftExercise}>
-                  + Add exercise
+                <label>Exercises (optional)</label>
+                {draftExercises.length > 0 ? (
+                  <ul className="exercise-draft-list">
+                    {draftExercises.map((ex, i) => (
+                      <li key={i}>
+                        <span>
+                          {ex.name} — {ex.sets} sets × {ex.reps} reps
+                          {ex.weight ? ` @ ${ex.weight} lb` : ""}
+                        </span>
+                        <button type="button" className="ghost" onClick={() => removeDraftExercise(i)}>
+                          ✕
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+                <button type="button" className="ghost" onClick={() => setShowExerciseFields((v) => !v)}>
+                  {showExerciseFields ? "− Hide exercise fields" : "+ Log exercises"}
                 </button>
+                {showExerciseFields ? (
+                  <>
+                    <label>Exercise Name</label>
+                    <input
+                      placeholder="e.g. Bench Press"
+                      value={exerciseInput.name}
+                      onChange={(e) => setExerciseInput({ ...exerciseInput, name: e.target.value })}
+                    />
+                    <label>Sets</label>
+                    <input
+                      type="number"
+                      min="1"
+                      value={exerciseInput.sets}
+                      onChange={(e) => setExerciseInput({ ...exerciseInput, sets: e.target.value })}
+                    />
+                    <label>Reps</label>
+                    <input
+                      type="number"
+                      min="1"
+                      value={exerciseInput.reps}
+                      onChange={(e) => setExerciseInput({ ...exerciseInput, reps: e.target.value })}
+                    />
+                    <label>Weight (lb, optional)</label>
+                    <input
+                      type="number"
+                      step="0.5"
+                      min="0"
+                      placeholder="Optional"
+                      value={exerciseInput.weight}
+                      onChange={(e) => setExerciseInput({ ...exerciseInput, weight: e.target.value })}
+                    />
+                    <button type="button" className="ghost" onClick={addDraftExercise}>
+                      + Add exercise
+                    </button>
+                  </>
+                ) : null}
               </>
             ) : null}
 

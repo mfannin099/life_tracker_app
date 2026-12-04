@@ -899,6 +899,46 @@ button:disabled:hover {
   font-size: 0.82rem;
 }
 
+.log-type-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 7px;
+}
+
+.log-type-button {
+  width: 100%;
+  margin-top: 0;
+  padding: 10px 6px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg-elevated-2);
+  color: var(--text-secondary);
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.log-type-button:hover {
+  transform: none;
+  box-shadow: none;
+  filter: none;
+  border-color: var(--accent);
+}
+
+.log-type-button.active {
+  background: linear-gradient(120deg, var(--accent), var(--accent-2));
+  border-color: transparent;
+  color: #04131f;
+}
+
+@media (max-width: 400px) {
+  .log-type-button {
+    padding: 10px 2px;
+    font-size: 0.78rem;
+  }
+}
+
 .entry .danger {
   margin-top: 10px;
   background: var(--danger-soft);
