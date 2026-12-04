@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from "recharts";
 
@@ -526,6 +526,10 @@ function App() {
   const [showConsistencyInsights, setShowConsistencyInsights] = useState(false);
   const [showRunningInsights, setShowRunningInsights] = useState(false);
   const [showExerciseFields, setShowExerciseFields] = useState(false);
+  const [editingWeightId, setEditingWeightId] = useState<number | null>(null);
+  const [editingWorkoutId, setEditingWorkoutId] = useState<number | null>(null);
+  const weightFormRef = useRef<HTMLFormElement>(null);
+  const workoutFormRef = useRef<HTMLFormElement>(null);
 
   function addDraftExercise() {
     if (!exerciseInput.name.trim()) return;
@@ -557,9 +561,10 @@ function App() {
     e.preventDefault();
     setWeightError("");
     setWeightSuccess("");
+    const isEditing = editingWeightId !== null;
     try {
-      const response = await fetch(`${API_BASE}/weights`, {
-        method: "POST",
+      const response = await fetch(`${API_BASE}/weights${isEditing ? `/${editingWeightId}` : ""}`, {
+        method: isEditing ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name: weightForm.name,
@@ -569,20 +574,38 @@ function App() {
       });
       if (!response.ok) {
         const text = await response.text();
-        setWeightError(`Failed to add weight (${response.status}): ${text}`);
+        setWeightError(`Failed to ${isEditing ? "update" : "add"} weight (${response.status}): ${text}`);
         return;
       }
-      setWeightSuccess(`✓ Weight added for ${weightForm.name}!`);
+      setWeightSuccess(`✓ Weight ${isEditing ? "updated" : "added"} for ${weightForm.name}!`);
       rememberName(weightForm.name);
       setWeightForm(resetWeightForm());
+      setEditingWeightId(null);
       await loadWeights();
     } catch (err) {
-      setWeightError(`Failed to add weight: ${err instanceof Error ? err.message : String(err)}`);
+      setWeightError(`Failed to ${isEditing ? "update" : "add"} weight: ${err instanceof Error ? err.message : String(err)}`);
     }
+  }
+
+  function editWeight(entry: Weight) {
+    setWeightError("");
+    setWeightSuccess("");
+    setWeightForm({ name: entry.name, date: entry.date, weight: String(entry.weight) });
+    setEditingWeightId(entry.id);
+    setView("dashboard");
+  }
+
+  function cancelEditWeight() {
+    setEditingWeightId(null);
+    setWeightForm(resetWeightForm());
+    setWeightError("");
   }
 
   async function deleteWeight(id: number) {
     setConfirmDeleteWeightId(null);
+    if (editingWeightId === id) {
+      cancelEditWeight();
+    }
     await fetch(`${API_BASE}/weights/${id}`, { method: "DELETE" });
     await loadWeights();
   }
@@ -602,10 +625,11 @@ function App() {
     // A cardio-only or rest day has no lift split of its own; "rest" is what
     // the calendar/analytics already treat as "no lift happened."
     const liftSplit = loggedLift ? workoutForm.lift_split : "rest";
+    const isEditing = editingWorkoutId !== null;
 
     try {
-      const response = await fetch(`${API_BASE}/workouts`, {
-        method: "POST",
+      const response = await fetch(`${API_BASE}/workouts${isEditing ? `/${editingWorkoutId}` : ""}`, {
+        method: isEditing ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name: workoutForm.name,
@@ -640,23 +664,75 @@ function App() {
       });
       if (!response.ok) {
         const text = await response.text();
-        setWorkoutError(`Failed to add workout (${response.status}): ${text}`);
+        setWorkoutError(`Failed to ${isEditing ? "update" : "add"} workout (${response.status}): ${text}`);
         return;
       }
-      setWorkoutSuccess(`✓ Workout logged for ${workoutForm.name}!`);
+      setWorkoutSuccess(`✓ Workout ${isEditing ? "updated" : "logged"} for ${workoutForm.name}!`);
       rememberName(workoutForm.name);
       setWorkoutForm(resetWorkoutForm());
       setDraftExercises([]);
       setExerciseInput(emptyDraftExercise());
       setShowExerciseFields(false);
+      setEditingWorkoutId(null);
       await loadWorkouts();
     } catch (err) {
-      setWorkoutError(`Failed to add workout: ${err instanceof Error ? err.message : String(err)}`);
+      setWorkoutError(`Failed to ${isEditing ? "update" : "add"} workout: ${err instanceof Error ? err.message : String(err)}`);
     }
+  }
+
+  function editWorkout(entry: Workout) {
+    setWorkoutError("");
+    setWorkoutSuccess("");
+    const loggedLift = entry.lift_split !== "rest";
+    const logType: "" | "lift" | "cardio" | "both" | "rest" = loggedLift
+      ? entry.cardio_done
+        ? "both"
+        : "lift"
+      : entry.cardio_done
+        ? "cardio"
+        : "rest";
+    setWorkoutForm({
+      name: entry.name,
+      date: entry.date,
+      log_type: logType,
+      lift_split: loggedLift ? entry.lift_split : "push",
+      secondary_muscle_group: entry.secondary_muscle_group ?? "",
+      cardio_type: entry.cardio_type ?? "",
+      cardio_distance_miles: entry.cardio_distance_miles != null ? String(entry.cardio_distance_miles) : "",
+      cardio_duration_minutes: entry.cardio_duration_minutes != null ? String(entry.cardio_duration_minutes) : "",
+      cardio_run_type: entry.cardio_run_type ?? "",
+      notes: entry.notes ?? "",
+    });
+    // Each draft exercise applies one rep/weight to every one of its sets, so
+    // editing an exercise with per-set variation collapses it to its first set.
+    setDraftExercises(
+      entry.exercises.map((exercise) => ({
+        name: exercise.exercise_name,
+        sets: String(exercise.sets.length || 1),
+        reps: String(exercise.sets[0]?.reps ?? 10),
+        weight: exercise.sets[0]?.weight != null ? String(exercise.sets[0].weight) : "",
+      }))
+    );
+    setExerciseInput(emptyDraftExercise());
+    setShowExerciseFields(false);
+    setEditingWorkoutId(entry.id);
+    setView("dashboard");
+  }
+
+  function cancelEditWorkout() {
+    setEditingWorkoutId(null);
+    setWorkoutForm(resetWorkoutForm());
+    setDraftExercises([]);
+    setExerciseInput(emptyDraftExercise());
+    setShowExerciseFields(false);
+    setWorkoutError("");
   }
 
   async function deleteWorkout(id: number) {
     setConfirmDeleteWorkoutId(null);
+    if (editingWorkoutId === id) {
+      cancelEditWorkout();
+    }
     await fetch(`${API_BASE}/workouts/${id}`, { method: "DELETE" });
     await loadWorkouts();
   }
@@ -679,6 +755,18 @@ function App() {
       return () => clearTimeout(timer);
     }
   }, [workoutSuccess]);
+
+  useEffect(() => {
+    if (editingWeightId !== null) {
+      weightFormRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }, [editingWeightId]);
+
+  useEffect(() => {
+    if (editingWorkoutId !== null) {
+      workoutFormRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }, [editingWorkoutId]);
 
   const recentWeights = [...weights]
     .sort((a, b) => toSortableDate(b.date) - toSortableDate(a.date) || b.id - a.id)
@@ -979,6 +1067,7 @@ function App() {
                   <th>Name</th>
                   <th>Date</th>
                   <th>Weight (lbs)</th>
+                  <th>Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -987,6 +1076,28 @@ function App() {
                     <td>{entry.name}</td>
                     <td>{entry.date}</td>
                     <td>{entry.weight}</td>
+                    <td>
+                      {confirmDeleteWeightId === entry.id ? (
+                        <div className="table-row-actions">
+                          <span>Delete?</span>
+                          <button type="button" className="danger" onClick={() => void deleteWeight(entry.id)}>
+                            Confirm
+                          </button>
+                          <button type="button" className="ghost" onClick={() => setConfirmDeleteWeightId(null)}>
+                            Cancel
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="table-row-actions">
+                          <button type="button" className="ghost" onClick={() => editWeight(entry)}>
+                            Edit
+                          </button>
+                          <button type="button" className="danger" onClick={() => setConfirmDeleteWeightId(entry.id)}>
+                            Delete
+                          </button>
+                        </div>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -1321,6 +1432,7 @@ function App() {
                   <th>Cardio</th>
                   <th>Exercises</th>
                   <th>Notes</th>
+                  <th>Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -1358,6 +1470,28 @@ function App() {
                       )}
                     </td>
                     <td>{entry.notes ?? "-"}</td>
+                    <td>
+                      {confirmDeleteWorkoutId === entry.id ? (
+                        <div className="table-row-actions">
+                          <span>Delete?</span>
+                          <button type="button" className="danger" onClick={() => void deleteWorkout(entry.id)}>
+                            Confirm
+                          </button>
+                          <button type="button" className="ghost" onClick={() => setConfirmDeleteWorkoutId(null)}>
+                            Cancel
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="table-row-actions">
+                          <button type="button" className="ghost" onClick={() => editWorkout(entry)}>
+                            Edit
+                          </button>
+                          <button type="button" className="danger" onClick={() => setConfirmDeleteWorkoutId(entry.id)}>
+                            Delete
+                          </button>
+                        </div>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -1557,14 +1691,19 @@ function App() {
           <button type="button" className="ghost" onClick={() => setView("all_weights")}>
             View All Weights Table
           </button>
-          <form onSubmit={onWeightSubmit}>
+          <form onSubmit={onWeightSubmit} ref={weightFormRef}>
             <label>Name</label>
             <input value={weightForm.name} onChange={(e) => setWeightForm({ ...weightForm, name: e.target.value })} required />
             <label>Date (mm-dd-yyyy)</label>
             <input value={weightForm.date} onChange={(e) => setWeightForm({ ...weightForm, date: e.target.value })} required />
             <label>Weight (lbs)</label>
             <input type="number" step="0.1" value={weightForm.weight} onChange={(e) => setWeightForm({ ...weightForm, weight: e.target.value })} required />
-            <button type="submit">Add Weight</button>
+            <button type="submit">{editingWeightId !== null ? "Update Weight" : "Add Weight"}</button>
+            {editingWeightId !== null ? (
+              <button type="button" className="ghost" onClick={cancelEditWeight}>
+                Cancel Edit
+              </button>
+            ) : null}
           </form>
           {weightError ? <p className="error-text">{weightError}</p> : null}
           {weightSuccess ? <p className="success-text">{weightSuccess}</p> : null}
@@ -1594,9 +1733,14 @@ function App() {
                   </button>
                 </div>
               ) : (
-                <button type="button" className="danger" onClick={() => setConfirmDeleteWeightId(entry.id)}>
-                  Delete
-                </button>
+                <div className="entry-actions">
+                  <button type="button" className="ghost" onClick={() => editWeight(entry)}>
+                    Edit
+                  </button>
+                  <button type="button" className="danger" onClick={() => setConfirmDeleteWeightId(entry.id)}>
+                    Delete
+                  </button>
+                </div>
               )}
             </div>
           ))}
@@ -1724,7 +1868,7 @@ function App() {
             ) : null}
           </section>
 
-          <form onSubmit={onWorkoutSubmit}>
+          <form onSubmit={onWorkoutSubmit} ref={workoutFormRef}>
             <label>Name</label>
             <input value={workoutForm.name} onChange={(e) => setWorkoutForm({ ...workoutForm, name: e.target.value })} required />
             <label>Date (mm-dd-yyyy)</label>
@@ -1887,7 +2031,12 @@ function App() {
               </>
             ) : null}
 
-            <button type="submit">Add Workout</button>
+            <button type="submit">{editingWorkoutId !== null ? "Update Workout" : "Add Workout"}</button>
+            {editingWorkoutId !== null ? (
+              <button type="button" className="ghost" onClick={cancelEditWorkout}>
+                Cancel Edit
+              </button>
+            ) : null}
           </form>
           {workoutError ? <p className="error-text">{workoutError}</p> : null}
           {workoutSuccess ? <p className="success-text">{workoutSuccess}</p> : null}
@@ -1943,9 +2092,14 @@ function App() {
                   </button>
                 </div>
               ) : (
-                <button type="button" className="danger" onClick={() => setConfirmDeleteWorkoutId(workout.id)}>
-                  Delete
-                </button>
+                <div className="entry-actions">
+                  <button type="button" className="ghost" onClick={() => editWorkout(workout)}>
+                    Edit
+                  </button>
+                  <button type="button" className="danger" onClick={() => setConfirmDeleteWorkoutId(workout.id)}>
+                    Delete
+                  </button>
+                </div>
               )}
             </div>
           ))}
