@@ -443,6 +443,91 @@ function buildWeightMonthlyBuckets(weights: Weight[], name: string, now: Date): 
   return buckets;
 }
 
+type WeightWeeklyBucket = {
+  key: string;
+  label: string;
+  weekStart: Date;
+  weekEnd: Date;
+  average: number | null;
+  count: number;
+  isCurrentWeek: boolean;
+};
+
+function formatWeekLabel(start: Date, end: Date): string {
+  const startMonth = new Intl.DateTimeFormat("en-US", { month: "short" }).format(start);
+  const endMonth = new Intl.DateTimeFormat("en-US", { month: "short" }).format(end);
+  if (startMonth === endMonth) {
+    return `${startMonth} ${start.getDate()}–${end.getDate()}`;
+  }
+  return `${startMonth} ${start.getDate()} – ${endMonth} ${end.getDate()}`;
+}
+
+// The average for a week is simply the mean of every entry logged that week —
+// one entry just returns itself, and a week with none is reported as null
+// rather than silently dropped, so callers can show "No data" instead of a bar.
+function getWeekAverageWeight(
+  weights: Weight[],
+  name: string,
+  start: Date,
+  end: Date,
+): { average: number; count: number } | null {
+  const entries = weights.filter((w) => {
+    if (w.name !== name) return false;
+    const d = toDate(w.date);
+    return d >= start && d <= end;
+  });
+  if (entries.length === 0) return null;
+  const total = entries.reduce((sum, w) => sum + w.weight, 0);
+  return { average: total / entries.length, count: entries.length };
+}
+
+const WEEKS_OF_HISTORY = 8;
+
+function buildWeightWeeklyBuckets(weights: Weight[], name: string, now: Date): WeightWeeklyBucket[] {
+  const buckets: WeightWeeklyBucket[] = [];
+  const currentWeekStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - now.getDay());
+  for (let i = WEEKS_OF_HISTORY - 1; i >= 0; i--) {
+    const start = new Date(
+      currentWeekStart.getFullYear(),
+      currentWeekStart.getMonth(),
+      currentWeekStart.getDate() - i * 7,
+    );
+    const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 6, 23, 59, 59, 999);
+    const result = getWeekAverageWeight(weights, name, start, end);
+    buckets.push({
+      key: `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, "0")}-${String(start.getDate()).padStart(2, "0")}`,
+      label: formatWeekLabel(start, end),
+      weekStart: start,
+      weekEnd: end,
+      average: result?.average ?? null,
+      count: result?.count ?? 0,
+      isCurrentWeek: i === 0,
+    });
+  }
+  return buckets;
+}
+
+function computeWeightWeekOverWeekChange(buckets: WeightWeeklyBucket[]) {
+  return buckets.map((bucket, idx) => {
+    if (idx === 0 || bucket.average === null) {
+      return { ...bucket, change: null as number | null, changeLabel: bucket.average === null ? "No data" : "—" };
+    }
+    const prev = buckets[idx - 1].average;
+    if (prev === null) {
+      return { ...bucket, change: null as number | null, changeLabel: "New" };
+    }
+    const diff = bucket.average - prev;
+    const pct = prev !== 0 ? (diff / prev) * 100 : 0;
+    const roundedDiff = Math.round(diff * 10) / 10;
+    const roundedPct = Math.round(pct * 10) / 10;
+    return {
+      ...bucket,
+      change: diff,
+      changeLabel: `${roundedDiff > 0 ? "+" : ""}${roundedDiff} lbs (${roundedPct > 0 ? "+" : ""}${roundedPct}%)`,
+    };
+  });
+}
+
 function computeWeightMonthOverMonthChange(buckets: WeightMonthlyBucket[]) {
   return buckets.map((bucket, idx) => {
     if (idx === 0 || bucket.value === null) {
@@ -846,6 +931,14 @@ function App() {
     const workoutDate = toDate(w.date);
     return workoutDate >= weekStart && workoutDate <= weekEnd;
   }).length;
+  const weightsThisWeek = weights.filter((w) => {
+    const d = toDate(w.date);
+    return d >= weekStart && d <= weekEnd;
+  });
+  const avgWeightThisWeek =
+    weightsThisWeek.length > 0
+      ? weightsThisWeek.reduce((sum, w) => sum + w.weight, 0) / weightsThisWeek.length
+      : null;
   const currentMonthStart = new Date(now.getFullYear(), now.getMonth(), 1);
   const currentMonthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0);
   const workoutsThisMonth = countWorkoutsInRange(workouts, currentMonthStart, currentMonthEnd);
@@ -1050,6 +1143,70 @@ function App() {
               </LineChart>
             </ResponsiveContainer>
           </div>
+
+          <section className="workout-analytics">
+            <div className="workout-analytics-header">
+              <div>
+                <span className="insights-kicker">Weekly Trends</span>
+                <h3 style={{ margin: "6px 0 0" }}>Average weight per week (last {WEEKS_OF_HISTORY} weeks)</h3>
+              </div>
+            </div>
+
+            <div className="workout-analytics-grid">
+              {userNames.map((userName) => {
+                const weeklyBuckets = buildWeightWeeklyBuckets(allWeights, userName, now);
+                const weeklyTrendData = computeWeightWeekOverWeekChange(weeklyBuckets);
+                return (
+                  <article className="analytics-panel analytics-panel-wide" key={userName}>
+                    <div className="analytics-panel-title">
+                      <h4>{userName}</h4>
+                      <span>Average of every entry logged that week</span>
+                    </div>
+                    <table className="recency-table">
+                      <thead>
+                        <tr>
+                          <th>Week</th>
+                          <th>Avg Weight (lbs)</th>
+                          <th>Entries</th>
+                          <th>vs Previous Week</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {weeklyTrendData.map((bucket) => (
+                          <tr key={bucket.key}>
+                            <td>
+                              {bucket.label}
+                              {bucket.isCurrentWeek ? " *" : ""}
+                            </td>
+                            <td>{bucket.average !== null ? bucket.average.toFixed(1) : "—"}</td>
+                            <td>{bucket.count > 0 ? bucket.count : "—"}</td>
+                            <td
+                              className={
+                                bucket.change === null
+                                  ? "trend-change-neutral"
+                                  : bucket.change > 0
+                                    ? "trend-change-positive"
+                                    : bucket.change < 0
+                                      ? "trend-change-negative"
+                                      : "trend-change-neutral"
+                              }
+                            >
+                              {bucket.changeLabel}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </article>
+                );
+              })}
+            </div>
+            {userNames.length > 0 && (
+              <p className="trend-partial-note">
+                * Current week in progress — average reflects entries logged so far this week.
+              </p>
+            )}
+          </section>
 
           <section className="workout-analytics">
             <div className="workout-analytics-header">
@@ -1728,6 +1885,10 @@ function App() {
         <article className="summary-card">
           <span>Latest Weight</span>
           <strong>{latestWeight !== null ? `${latestWeight} lbs` : "--"}</strong>
+        </article>
+        <article className="summary-card">
+          <span>Avg Weight This Week</span>
+          <strong>{avgWeightThisWeek !== null ? `${avgWeightThisWeek.toFixed(1)} lbs` : "--"}</strong>
         </article>
         <article className="summary-card">
           <span>Workouts This Week</span>
