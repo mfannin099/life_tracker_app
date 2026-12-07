@@ -310,7 +310,7 @@ function buildRunningMonthlyBuckets(workouts: Workout[], now: Date): RunningMont
   return buckets;
 }
 
-function calculateWorkoutStreaks(workouts: Workout[]) {
+function calculateWorkoutStreaks(workouts: Workout[], now: Date) {
   const workoutDates = new Set(
     workouts.map((workout) => {
       const [month, day, year] = workout.date.split("-").map(Number);
@@ -339,13 +339,22 @@ function calculateWorkoutStreaks(workouts: Workout[]) {
     }
   }
 
-  let currentStreak = 1;
-  let cursor = sortedDates[sortedDates.length - 1];
   const oneDay = 24 * 60 * 60 * 1000;
+  const mostRecentWorkoutDate = sortedDates[sortedDates.length - 1];
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const daysSinceLastWorkout = Math.round((today - mostRecentWorkoutDate) / oneDay);
 
-  while (workoutDates.has(cursor - oneDay)) {
-    currentStreak += 1;
-    cursor -= oneDay;
+  // A streak only counts as "current" if the most recent workout was today
+  // or yesterday. Otherwise it's lapsed, and should read as 0 rather than
+  // freezing at whatever the last active run happened to be.
+  let currentStreak = 0;
+  if (daysSinceLastWorkout <= 1) {
+    currentStreak = 1;
+    let cursor = mostRecentWorkoutDate;
+    while (workoutDates.has(cursor - oneDay)) {
+      currentStreak += 1;
+      cursor -= oneDay;
+    }
   }
 
   return { currentStreak, longestStreak };
@@ -942,7 +951,7 @@ function App() {
   const currentMonthStart = new Date(now.getFullYear(), now.getMonth(), 1);
   const currentMonthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0);
   const workoutsThisMonth = countWorkoutsInRange(workouts, currentMonthStart, currentMonthEnd);
-  const workoutStreaks = calculateWorkoutStreaks(workouts);
+  const workoutStreaks = calculateWorkoutStreaks(workouts, now);
   const runningMilesThisWeek = sumRunningMiles(workouts, weekStart, weekEnd);
   const runningMilesThisMonth = sumRunningMiles(workouts, currentMonthStart, currentMonthEnd);
   const runningAvgPaceThisWeek = averageRunningPace(workouts, weekStart, weekEnd);
