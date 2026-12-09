@@ -267,6 +267,27 @@ function longestRunMiles(workouts: Workout[]): number {
     .reduce((max, w) => Math.max(max, w.cardio_distance_miles ?? 0), 0);
 }
 
+function computeMileageWeekOverWeekChange(
+  current: number,
+  previous: number,
+): { change: number | null; changeLabel: string } {
+  if (previous <= 0 && current <= 0) {
+    return { change: null, changeLabel: "No runs yet" };
+  }
+  if (previous <= 0) {
+    return { change: null, changeLabel: "No runs last wk" };
+  }
+  const diff = current - previous;
+  const pct = (diff / previous) * 100;
+  const roundedDiff = Math.round(diff * 10) / 10;
+  const roundedPct = Math.round(pct * 10) / 10;
+  const sign = roundedDiff > 0 ? "+" : "";
+  return {
+    change: diff,
+    changeLabel: `${sign}${roundedDiff} mi (${sign}${roundedPct}%) vs last wk`,
+  };
+}
+
 type RunningDayBucket = { label: string; miles: number };
 
 function buildRunningWeekDays(workouts: Workout[], weekStart: Date): RunningDayBucket[] {
@@ -958,6 +979,11 @@ function App() {
   const runningLongest = longestRunMiles(workouts);
   const runningWeekDays = buildRunningWeekDays(workouts, weekStart);
   const runningMaxDayMiles = Math.max(1, ...runningWeekDays.map((d) => d.miles));
+  const lastWeekStart = new Date(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate() - 7);
+  const lastWeekEnd = new Date(lastWeekStart.getFullYear(), lastWeekStart.getMonth(), lastWeekStart.getDate() + 6, 23, 59, 59, 999);
+  const runningMilesLastWeek = sumRunningMiles(workouts, lastWeekStart, lastWeekEnd);
+  const runningWeekChange = computeMileageWeekOverWeekChange(runningMilesThisWeek, runningMilesLastWeek);
+  const runningWeekDaysLastWeek = buildRunningWeekDays(workouts, lastWeekStart);
 
   function renderMonthCalendar(monthDate: Date, workoutsForMonth: Workout[]) {
     const grid = buildMonthGrid(monthDate);
@@ -1748,6 +1774,15 @@ function App() {
     const runningWorkouts = allWorkouts.filter(isRun);
     const runningMonthlyBuckets = buildRunningMonthlyBuckets(workouts, now);
     const runningMaxMonthlyMiles = Math.max(1, ...runningMonthlyBuckets.map((b) => b.miles));
+    const runningMaxDayMilesCompare = Math.max(1, runningMaxDayMiles, ...runningWeekDaysLastWeek.map((d) => d.miles));
+    const runningWeekChangeClass =
+      runningWeekChange.change === null
+        ? "trend-change-neutral"
+        : runningWeekChange.change > 0
+          ? "trend-change-positive"
+          : runningWeekChange.change < 0
+            ? "trend-change-negative"
+            : "trend-change-neutral";
 
     const itemsPerPage = 15;
     const totalRunningPages = Math.max(1, Math.ceil(runningWorkouts.length / itemsPerPage));
@@ -1769,6 +1804,7 @@ function App() {
             <div className="kpi-card">
               <span>Miles This Week</span>
               <strong>{runningMilesThisWeek.toFixed(1)}</strong>
+              <small className={runningWeekChangeClass}>{runningWeekChange.changeLabel}</small>
             </div>
             <div className="kpi-card">
               <span>Miles This Month</span>
@@ -1787,21 +1823,38 @@ function App() {
           <div className="cardio-weekly-strip">
             <div className="cardio-weekly-strip-head">
               <span>Daily Mileage</span>
-              <strong>{formatMonthLabel(now)}, this week</strong>
+              <strong>This week vs last week</strong>
             </div>
             <div className="cardio-weekly-bars">
-              {runningWeekDays.map((day) => (
-                <div className="cardio-day" key={day.label}>
-                  <span className="cardio-day-label">{day.label}</span>
-                  <div className="cardio-day-bar-track">
-                    <div
-                      className="cardio-day-bar-fill"
-                      style={{ height: `${(day.miles / runningMaxDayMiles) * 100}%` }}
-                    />
+              {runningWeekDays.map((day, i) => {
+                const lastWeekMiles = runningWeekDaysLastWeek[i].miles;
+                return (
+                  <div className="cardio-day" key={day.label}>
+                    <span className="cardio-day-label">{day.label}</span>
+                    <div className="cardio-day-bar-track cardio-day-bar-track-compare">
+                      <div
+                        className="cardio-day-bar-col previous"
+                        style={{ height: `${(lastWeekMiles / runningMaxDayMilesCompare) * 100}%` }}
+                        title={`Last week: ${lastWeekMiles.toFixed(1)} mi`}
+                      />
+                      <div
+                        className="cardio-day-bar-col current"
+                        style={{ height: `${(day.miles / runningMaxDayMilesCompare) * 100}%` }}
+                        title={`This week: ${day.miles.toFixed(1)} mi`}
+                      />
+                    </div>
+                    <span className="cardio-day-meta">{day.miles > 0 ? day.miles.toFixed(1) : "-"}</span>
                   </div>
-                  <span className="cardio-day-meta">{day.miles > 0 ? day.miles.toFixed(1) : "-"}</span>
-                </div>
-              ))}
+                );
+              })}
+            </div>
+            <div className="cardio-weekly-strip-legend">
+              <span>
+                <i className="cardio-weekly-strip-legend-swatch previous" /> Last week ({runningMilesLastWeek.toFixed(1)} mi)
+              </span>
+              <span>
+                <i className="cardio-weekly-strip-legend-swatch current" /> This week
+              </span>
             </div>
           </div>
 
@@ -2057,10 +2110,6 @@ function App() {
                   <div className="kpi-card">
                     <span>Miles This Month</span>
                     <strong>{runningMilesThisMonth.toFixed(1)}</strong>
-                  </div>
-                  <div className="kpi-card">
-                    <span>Avg Pace</span>
-                    <strong>{runningAvgPaceThisWeek ?? "--"}</strong>
                   </div>
                   <div className="kpi-card">
                     <span>Longest Run</span>

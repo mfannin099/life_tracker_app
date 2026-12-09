@@ -407,6 +407,12 @@ h3 {
   font-variant-numeric: tabular-nums;
 }
 
+.kpi-card small {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.7rem;
+}
+
 .cardio-weekly-strip {
   margin-top: 16px;
   padding: 14px;
@@ -470,6 +476,12 @@ h3 {
   border: 1px solid var(--border);
 }
 
+.cardio-day-bar-track-compare {
+  justify-content: center;
+  gap: 4px;
+  padding: 0 3px;
+}
+
 .cardio-day-bar-fill {
   width: 100%;
   border-radius: inherit;
@@ -477,9 +489,53 @@ h3 {
   min-height: 4px;
 }
 
+.cardio-day-bar-col {
+  flex: 1;
+  max-width: 16px;
+  min-height: 4px;
+  border-radius: 3px 3px 0 0;
+}
+
+.cardio-day-bar-col.current {
+  background: linear-gradient(180deg, var(--orange), #ea580c);
+}
+
+.cardio-day-bar-col.previous {
+  background: linear-gradient(180deg, var(--accent), var(--accent-strong));
+  opacity: 0.9;
+}
+
 .cardio-day-meta {
   font-size: 0.78rem;
   color: var(--text-secondary);
+}
+
+.cardio-weekly-strip-legend {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 10px;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.cardio-weekly-strip-legend-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 8px;
+  margin-right: 4px;
+  border-radius: 2px;
+  vertical-align: middle;
+}
+
+.cardio-weekly-strip-legend-swatch.current {
+  background: linear-gradient(180deg, var(--orange), #ea580c);
+}
+
+.cardio-weekly-strip-legend-swatch.previous {
+  background: linear-gradient(180deg, var(--accent), var(--accent-strong));
+  opacity: 0.9;
 }
 
 .workout-insights-header {
