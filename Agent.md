@@ -44,7 +44,8 @@ In `api/index.py`, FastAPI startup event calls `init_db()` and `init_workouts_db
 ## Supabase Setup (one-time)
 1. In the Supabase dashboard, open SQL Editor and run `supabase/schema.sql` to create the `weights` and `workouts` tables.
 2. Copy `.env.example` to `.env` and fill in `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` (Project Settings -> API).
-3. RLS is left disabled on both tables since the backend uses the service role key from a trusted server context, not a browser-side client. If a Supabase client is ever added to the frontend, enable RLS and add policies first.
+3. RLS is enabled on every table with no policies. The backend uses the service role key, which bypasses RLS; the public (anon) key has no access. If a Supabase client is ever added to the frontend, add policies first.
+4. The API has no login of its own. The hosted app relies on Vercel Authentication (Deployment Protection, All Deployments), so do not turn that off without adding a login.
 
 ## Data Model Summary
 

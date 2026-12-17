@@ -53,8 +53,10 @@ create index if not exists workout_exercises_workout_id_idx on public.workout_ex
 create index if not exists exercise_sets_workout_exercise_id_idx on public.exercise_sets (workout_exercise_id, set_number);
 
 -- This is a single-user app talking to Supabase with the service role key
--- from a trusted backend, so RLS is left disabled. If you ever expose these
--- tables to a browser-side Supabase client (anon key), enable RLS and add
--- policies before doing so:
---   alter table public.weights enable row level security;
---   alter table public.workouts enable row level security;
+-- from a trusted backend. That key bypasses RLS, so RLS is enabled with no
+-- policies: the backend keeps full access and the public (anon) key gets none.
+-- If you ever add a browser-side Supabase client, add policies first.
+alter table public.weights enable row level security;
+alter table public.workouts enable row level security;
+alter table public.workout_exercises enable row level security;
+alter table public.exercise_sets enable row level security;

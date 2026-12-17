@@ -163,7 +163,8 @@ curl -X POST "http://localhost:8000/workouts" \
 - Tables live in Supabase (Postgres); create them once via `supabase/schema.sql` in the Supabase SQL Editor.
 - Weight data is stored in the `weights` table, workout data in the `workouts` table.
 - Dates are stored as text (`mm-dd-yyyy`), so SQL sort behavior is lexicographic.
-- The backend talks to Supabase with the service role key (server-side only, bypasses RLS); RLS is left disabled on both tables since no browser-side Supabase client is used.
+- The backend talks to Supabase with the service role key (server-side only, bypasses RLS); RLS is enabled on every table with no policies, so the public (anon) key has no access.
+- The API has no login of its own. The hosted app is protected by Vercel Authentication (project Settings -> Deployment Protection, set to All Deployments).
 
 ## Frontend API / CORS
 
