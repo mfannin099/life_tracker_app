@@ -476,33 +476,11 @@ h3 {
   border: 1px solid var(--border);
 }
 
-.cardio-day-bar-track-compare {
-  justify-content: center;
-  gap: 4px;
-  padding: 0 3px;
-}
-
 .cardio-day-bar-fill {
   width: 100%;
   border-radius: inherit;
   background: linear-gradient(180deg, var(--orange), #ea580c);
   min-height: 4px;
-}
-
-.cardio-day-bar-col {
-  flex: 1;
-  max-width: 16px;
-  min-height: 4px;
-  border-radius: 3px 3px 0 0;
-}
-
-.cardio-day-bar-col.current {
-  background: linear-gradient(180deg, var(--orange), #ea580c);
-}
-
-.cardio-day-bar-col.previous {
-  background: linear-gradient(180deg, var(--accent), var(--accent-strong));
-  opacity: 0.9;
 }
 
 .cardio-day-meta {
@@ -520,22 +498,181 @@ h3 {
   color: var(--text-muted);
 }
 
-.cardio-weekly-strip-legend-swatch {
-  display: inline-block;
-  width: 10px;
-  height: 8px;
-  margin-right: 4px;
-  border-radius: 2px;
-  vertical-align: middle;
+.weekly-mileage-chart {
+  --plot-height: 150px;
+  --col-pad: 6px;
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 4px;
 }
 
-.cardio-weekly-strip-legend-swatch.current {
+/* Each week is a full-height button so the tap target is the whole column,
+   not just the bar. Resets the global button styles. */
+.weekly-mileage-col {
+  --col-bg: var(--bg-elevated-2);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: var(--col-pad) 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: var(--col-bg);
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.weekly-mileage-col:hover {
+  transform: none;
+  box-shadow: none;
+  filter: none;
+}
+
+.weekly-mileage-col.selected {
+  --col-bg: var(--bg-elevated-3);
+  color: var(--text-primary);
+}
+
+.weekly-mileage-col:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.weekly-mileage-plot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  width: 100%;
+  height: var(--plot-height);
+  border-bottom: 1px solid var(--border);
+}
+
+/* Sits above the average line, with the column's own background behind it so
+   the line never runs through the number. */
+.weekly-mileage-value {
+  position: relative;
+  z-index: 2;
+  padding: 1px 2px;
+  margin-bottom: 2px;
+  background: var(--col-bg);
+  font-size: 0.75rem;
+  line-height: 1.1;
+}
+
+.weekly-mileage-bar {
+  flex-shrink: 0;
+  width: 62%;
+  max-width: 32px;
+  border-radius: 4px 4px 0 0;
   background: linear-gradient(180deg, var(--orange), #ea580c);
 }
 
-.cardio-weekly-strip-legend-swatch.previous {
-  background: linear-gradient(180deg, var(--accent), var(--accent-strong));
-  opacity: 0.9;
+.weekly-mileage-col.current .weekly-mileage-bar,
+.weekly-mileage-current-swatch {
+  background: rgba(251, 146, 60, 0.35);
+  box-shadow: inset 0 0 0 1px var(--orange);
+}
+
+.weekly-mileage-label {
+  font-size: 0.7rem;
+}
+
+@media (max-width: 374px) {
+  .weekly-mileage-label {
+    font-size: 0.58rem;
+  }
+}
+
+.weekly-mileage-average-layer {
+  position: absolute;
+  top: var(--col-pad);
+  left: 0;
+  right: 0;
+  z-index: 1;
+  height: var(--plot-height);
+  pointer-events: none;
+}
+
+.weekly-mileage-average-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 2px dashed var(--text-secondary);
+}
+
+.weekly-mileage-average-swatch,
+.weekly-mileage-current-swatch {
+  display: inline-block;
+  margin-right: 4px;
+  vertical-align: middle;
+}
+
+.weekly-mileage-average-swatch {
+  width: 16px;
+  border-top: 2px dashed var(--text-secondary);
+}
+
+.weekly-mileage-current-swatch {
+  width: 10px;
+  height: 8px;
+  border-radius: 2px;
+}
+
+.weekly-mileage-detail {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.weekly-mileage-detail p {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+}
+
+.weekly-mileage-detail-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-bottom: 6px;
+  font-size: 0.9rem;
+}
+
+.weekly-mileage-detail-head span {
+  color: var(--text-secondary);
+}
+
+.weekly-mileage-runs {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.weekly-mileage-runs li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  font-size: 0.88rem;
+}
+
+.weekly-mileage-runs li + li {
+  border-top: 1px solid var(--border);
+}
+
+.weekly-mileage-runs li > strong {
+  white-space: nowrap;
+}
+
+.weekly-mileage-runs li span {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
 }
 
 .workout-insights-header {

@@ -305,6 +305,63 @@ function buildRunningWeekDays(workouts: Workout[], weekStart: Date): RunningDayB
   });
 }
 
+const RUNNING_WEEKS_SHOWN = 8;
+
+type RunningWeeklyBucket = {
+  key: string;
+  label: string;
+  weekStart: Date;
+  weekEnd: Date;
+  miles: number;
+  runs: Workout[];
+  isCurrentWeek: boolean;
+};
+
+// The last `count` calendar weeks (Sunday through Saturday), oldest first,
+// ending with the week in progress. Runs keep the order they're passed in.
+function buildRunningWeeklyBuckets(workouts: Workout[], currentWeekStart: Date, count: number): RunningWeeklyBucket[] {
+  const runs = workouts.filter(isRun);
+  const buckets: RunningWeeklyBucket[] = [];
+  for (let i = count - 1; i >= 0; i--) {
+    const weekStart = new Date(
+      currentWeekStart.getFullYear(),
+      currentWeekStart.getMonth(),
+      currentWeekStart.getDate() - i * 7,
+    );
+    const weekEnd = new Date(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate() + 6);
+    const label = `${weekStart.getMonth() + 1}/${weekStart.getDate()}`;
+    buckets.push({
+      key: `${weekStart.getFullYear()}-${label}`,
+      label,
+      weekStart,
+      weekEnd,
+      miles: sumRunningMiles(runs, weekStart, weekEnd),
+      runs: runs.filter((w) => toDate(w.date) >= weekStart && toDate(w.date) <= weekEnd),
+      isCurrentWeek: i === 0,
+    });
+  }
+  return buckets;
+}
+
+// Average miles per finished week. The week in progress is left out because a
+// partial total would drag it down, as are empty weeks before the first run
+// shown. Weeks off after that count as 0.
+function averageWeeklyMiles(buckets: RunningWeeklyBucket[]): number | null {
+  const finished = buckets.filter((b) => !b.isCurrentWeek);
+  const firstActive = finished.findIndex((b) => b.miles > 0);
+  if (firstActive === -1) return null;
+  const counted = finished.slice(firstActive);
+  return counted.reduce((sum, b) => sum + b.miles, 0) / counted.length;
+}
+
+function formatShortDate(date: Date): string {
+  return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" }).format(date);
+}
+
+function formatWeekdayDate(date: Date): string {
+  return new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric" }).format(date);
+}
+
 type RunningMonthlyBucket = {
   key: string;
   label: string;
@@ -658,6 +715,7 @@ function App() {
   const [weightsPage, setWeightsPage] = useState(0);
   const [workoutsPage, setWorkoutsPage] = useState(0);
   const [runningPage, setRunningPage] = useState(0);
+  const [selectedRunningWeek, setSelectedRunningWeek] = useState<string | null>(null);
   const [expandedMonth, setExpandedMonth] = useState<string | null>(null);
 
   const STORED_NAME_KEY = "fitnessTracker.name";
@@ -983,7 +1041,6 @@ function App() {
   const lastWeekEnd = new Date(lastWeekStart.getFullYear(), lastWeekStart.getMonth(), lastWeekStart.getDate() + 6, 23, 59, 59, 999);
   const runningMilesLastWeek = sumRunningMiles(workouts, lastWeekStart, lastWeekEnd);
   const runningWeekChange = computeMileageWeekOverWeekChange(runningMilesThisWeek, runningMilesLastWeek);
-  const runningWeekDaysLastWeek = buildRunningWeekDays(workouts, lastWeekStart);
 
   function renderMonthCalendar(monthDate: Date, workoutsForMonth: Workout[]) {
     const grid = buildMonthGrid(monthDate);
@@ -1774,7 +1831,11 @@ function App() {
     const runningWorkouts = allWorkouts.filter(isRun);
     const runningMonthlyBuckets = buildRunningMonthlyBuckets(workouts, now);
     const runningMaxMonthlyMiles = Math.max(1, ...runningMonthlyBuckets.map((b) => b.miles));
-    const runningMaxDayMilesCompare = Math.max(1, runningMaxDayMiles, ...runningWeekDaysLastWeek.map((d) => d.miles));
+    const runningWeeklyBuckets = buildRunningWeeklyBuckets(allWorkouts, weekStart, RUNNING_WEEKS_SHOWN);
+    const runningWeeklyAverage = averageWeeklyMiles(runningWeeklyBuckets);
+    // Headroom above the tallest bar leaves space for its mileage label.
+    const runningWeeklyScaleMax = Math.max(1, ...runningWeeklyBuckets.map((b) => b.miles)) * 1.2;
+    const selectedWeek = runningWeeklyBuckets.find((b) => b.key === selectedRunningWeek) ?? null;
     const runningWeekChangeClass =
       runningWeekChange.change === null
         ? "trend-change-neutral"
@@ -1822,39 +1883,92 @@ function App() {
 
           <div className="cardio-weekly-strip">
             <div className="cardio-weekly-strip-head">
-              <span>Daily Mileage</span>
-              <strong>This week vs last week</strong>
+              <span>Weekly Mileage</span>
+              <strong>Last {RUNNING_WEEKS_SHOWN} weeks</strong>
             </div>
-            <div className="cardio-weekly-bars">
-              {runningWeekDays.map((day, i) => {
-                const lastWeekMiles = runningWeekDaysLastWeek[i].miles;
+            <div className="weekly-mileage-chart">
+              {runningWeeklyBuckets.map((week) => {
+                const isSelected = week.key === selectedWeek?.key;
                 return (
-                  <div className="cardio-day" key={day.label}>
-                    <span className="cardio-day-label">{day.label}</span>
-                    <div className="cardio-day-bar-track cardio-day-bar-track-compare">
-                      <div
-                        className="cardio-day-bar-col previous"
-                        style={{ height: `${(lastWeekMiles / runningMaxDayMilesCompare) * 100}%` }}
-                        title={`Last week: ${lastWeekMiles.toFixed(1)} mi`}
+                  <button
+                    type="button"
+                    key={week.key}
+                    className={`weekly-mileage-col${week.isCurrentWeek ? " current" : ""}${isSelected ? " selected" : ""}`}
+                    onClick={() => setSelectedRunningWeek(isSelected ? null : week.key)}
+                    aria-expanded={isSelected}
+                    aria-controls="weekly-mileage-detail"
+                    aria-label={`Week of ${formatShortDate(week.weekStart)}${week.isCurrentWeek ? ", in progress" : ""}: ${week.miles.toFixed(1)} miles`}
+                  >
+                    <span className="weekly-mileage-plot">
+                      <span className="weekly-mileage-value">{week.miles > 0 ? week.miles.toFixed(1) : "-"}</span>
+                      <span
+                        className="weekly-mileage-bar"
+                        style={{ height: `${(week.miles / runningWeeklyScaleMax) * 100}%` }}
                       />
-                      <div
-                        className="cardio-day-bar-col current"
-                        style={{ height: `${(day.miles / runningMaxDayMilesCompare) * 100}%` }}
-                        title={`This week: ${day.miles.toFixed(1)} mi`}
-                      />
-                    </div>
-                    <span className="cardio-day-meta">{day.miles > 0 ? day.miles.toFixed(1) : "-"}</span>
-                  </div>
+                    </span>
+                    <span className="weekly-mileage-label">{week.label}</span>
+                  </button>
                 );
               })}
+              {runningWeeklyAverage !== null ? (
+                <div className="weekly-mileage-average-layer" aria-hidden="true">
+                  <div
+                    className="weekly-mileage-average-line"
+                    style={{ bottom: `${(runningWeeklyAverage / runningWeeklyScaleMax) * 100}%` }}
+                  />
+                </div>
+              ) : null}
             </div>
             <div className="cardio-weekly-strip-legend">
+              {runningWeeklyAverage !== null ? (
+                <span>
+                  <i className="weekly-mileage-average-swatch" /> Avg {runningWeeklyAverage.toFixed(1)} mi/wk
+                </span>
+              ) : null}
               <span>
-                <i className="cardio-weekly-strip-legend-swatch previous" /> Last week ({runningMilesLastWeek.toFixed(1)} mi)
+                <i className="weekly-mileage-current-swatch" /> This week so far
               </span>
-              <span>
-                <i className="cardio-weekly-strip-legend-swatch current" /> This week
-              </span>
+            </div>
+
+            <div id="weekly-mileage-detail" className="weekly-mileage-detail">
+              {selectedWeek ? (
+                <>
+                  <div className="weekly-mileage-detail-head">
+                    <strong>
+                      {formatShortDate(selectedWeek.weekStart)} – {formatShortDate(selectedWeek.weekEnd)}
+                    </strong>
+                    <span>
+                      {selectedWeek.miles.toFixed(1)} mi · {selectedWeek.runs.length}{" "}
+                      {selectedWeek.runs.length === 1 ? "run" : "runs"}
+                    </span>
+                  </div>
+                  {selectedWeek.runs.length > 0 ? (
+                    <ul className="weekly-mileage-runs">
+                      {selectedWeek.runs.map((run) => {
+                        const details = [
+                          run.cardio_run_type ? RUN_TYPE_LABELS[run.cardio_run_type] ?? run.cardio_run_type : null,
+                          run.cardio_duration_minutes ? `${run.cardio_duration_minutes} min` : null,
+                          formatPace(run.cardio_distance_miles, run.cardio_duration_minutes),
+                        ].filter(Boolean);
+                        return (
+                          <li key={run.id}>
+                            <div>
+                              <strong>{formatWeekdayDate(toDate(run.date))}</strong>
+                              {details.length > 0 ? <span>{details.join(" · ")}</span> : null}
+                              {run.notes ? <span>{run.notes}</span> : null}
+                            </div>
+                            <strong>{run.cardio_distance_miles ? `${run.cardio_distance_miles} mi` : "-"}</strong>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  ) : (
+                    <p>No runs logged this week.</p>
+                  )}
+                </>
+              ) : (
+                <p>Tap a week to see its runs.</p>
+              )}
             </div>
           </div>
 
