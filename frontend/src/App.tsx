@@ -642,15 +642,15 @@ type AppView = "dashboard" | "all_weights" | "all_workouts" | "running";
 // index.css. Lifting is always marigold and cardio is always chalk.
 const CHART = {
   lift: "#f4b731",
-  cardio: "#dce8df",
+  cardio: "#e4e4e1",
   average: "#f4b731",
-  people: ["#dce8df", "#8fb8d8", "#e58f7b", "#b9c96a", "#d9a5c7", "#9db0a2"],
-  grid: "#2c3d32",
-  tick: { fontSize: 12, fill: "#a3b3a7" },
+  people: ["#e4e4e1", "#8fb8d8", "#e58f7b", "#b9c96a", "#d9a5c7", "#a3a3a0"],
+  grid: "#363636",
+  tick: { fontSize: 12, fill: "#acaca9" },
   tooltip: {
-    contentStyle: { background: "#0e1813", border: "none", borderRadius: 6, color: "#eef2ea", fontSize: 13 },
-    labelStyle: { color: "#b4c2b6" },
-    itemStyle: { color: "#eef2ea" },
+    contentStyle: { background: "#0e0e0e", border: "none", borderRadius: 6, color: "#f2f2f0", fontSize: 13 },
+    labelStyle: { color: "#bdbdbb" },
+    itemStyle: { color: "#f2f2f0" },
   },
 };
 

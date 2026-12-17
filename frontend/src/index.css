@@ -1,25 +1,25 @@
 :root {
   color-scheme: dark;
 
-  /* Racing green, stepped lighter for each layer. Layers are told apart by
+  /* Graphite, stepped lighter for each layer. Layers are told apart by
      fill alone, so panels carry no border or shadow. */
-  --page: #111c16;
-  --panel: #1a2921;
-  --control: #25382d;
-  --control-hover: #2f4538;
-  --line: #2c3d32;
+  --page: #161616;
+  --panel: #212121;
+  --control: #2e2e2e;
+  --control-hover: #3a3a3a;
+  --line: #363636;
 
-  --text: #eef2ea;
-  --text-soft: #b4c2b6;
-  --text-quiet: #94a598;
+  --text: #f2f2f0;
+  --text-soft: #bdbdbb;
+  --text-quiet: #9c9c99;
 
   /* Marigold marks lifting, the primary action and the current page. Chalk
      marks cardio. Charts in App.tsx use the same pair. */
   --marigold: #f4b731;
   --marigold-hover: #ffc951;
   --on-marigold: #1d1704;
-  --chalk: #dce8df;
-  --on-chalk: #14211a;
+  --chalk: #e4e4e1;
+  --on-chalk: #1b1b1b;
 
   --up: #9fd8a4;
   --down: #f2a08f;
@@ -665,7 +665,7 @@ textarea {
 select {
   appearance: none;
   padding-right: 36px;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%2394a598' stroke-width='2'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%239c9c99' stroke-width='2'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E");
   background-position: right 14px center;
   background-repeat: no-repeat;
   background-size: 11px;
@@ -985,7 +985,7 @@ button {
 
 .week-col.current .week-bar,
 .swatch-current {
-  background: #7d9484;
+  background: #868683;
 }
 
 .week-average-layer {
@@ -1115,7 +1115,7 @@ button {
     gap: 0;
     margin: 0;
     padding-bottom: env(safe-area-inset-bottom);
-    background: #0b130f;
+    background: #0e0e0e;
   }
 
   .site-nav-item {
