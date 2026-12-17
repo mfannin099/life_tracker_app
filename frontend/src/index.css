@@ -1040,6 +1040,35 @@ button:disabled:hover {
   filter: none;
 }
 
+.recent-heading {
+  margin: 16px 0 8px;
+}
+
+.recent-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  margin-top: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated-2);
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  box-shadow: none;
+  cursor: pointer;
+}
+
+.recent-toggle:hover,
+.recent-toggle:active {
+  background: var(--bg-elevated-3);
+  transform: none;
+  box-shadow: none;
+  filter: none;
+}
+
 .entry {
   border: 1px solid var(--border-soft);
   border-radius: var(--radius-md);

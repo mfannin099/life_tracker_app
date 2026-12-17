@@ -748,6 +748,8 @@ function App() {
   const [confirmDeleteWorkoutId, setConfirmDeleteWorkoutId] = useState<number | null>(null);
   const [showConsistencyInsights, setShowConsistencyInsights] = useState(false);
   const [showRunningInsights, setShowRunningInsights] = useState(false);
+  const [showRecentWeights, setShowRecentWeights] = useState(false);
+  const [showRecentWorkouts, setShowRecentWorkouts] = useState(false);
   const [showExerciseFields, setShowExerciseFields] = useState(false);
   const [editingWeightId, setEditingWeightId] = useState<number | null>(null);
   const [editingWorkoutId, setEditingWorkoutId] = useState<number | null>(null);
@@ -2099,42 +2101,54 @@ function App() {
           {weightError ? <p className="error-text">{weightError}</p> : null}
           {weightSuccess ? <p className="success-text">{weightSuccess}</p> : null}
 
-          <h3>Recent Weight Entries</h3>
-          {recentWeights.map((entry) => (
-            <div className="entry" key={entry.id}>
-              <div className="entry-top">
-                <strong>{entry.name}</strong>
-                <span>{entry.date}</span>
-              </div>
-              <p>{entry.weight} lbs</p>
-              {confirmDeleteWeightId === entry.id ? (
-                <div className="confirm-delete">
-                  <span>Delete this entry?</span>
-                  <button
-                    type="button"
-                    className="danger"
-                    onClick={() => {
-                      void deleteWeight(entry.id);
-                    }}
-                  >
-                    Confirm
-                  </button>
-                  <button type="button" className="ghost" onClick={() => setConfirmDeleteWeightId(null)}>
-                    Cancel
-                  </button>
+          <h3 className="recent-heading">
+            <button
+              type="button"
+              className="recent-toggle"
+              onClick={() => setShowRecentWeights((v) => !v)}
+              aria-expanded={showRecentWeights}
+            >
+              <span>Recent Weight Entries</span>
+              <span className="month-accordion-chevron" aria-hidden="true">{showRecentWeights ? "−" : "+"}</span>
+            </button>
+          </h3>
+          {showRecentWeights
+            ? recentWeights.map((entry) => (
+                <div className="entry" key={entry.id}>
+                  <div className="entry-top">
+                    <strong>{entry.name}</strong>
+                    <span>{entry.date}</span>
+                  </div>
+                  <p>{entry.weight} lbs</p>
+                  {confirmDeleteWeightId === entry.id ? (
+                    <div className="confirm-delete">
+                      <span>Delete this entry?</span>
+                      <button
+                        type="button"
+                        className="danger"
+                        onClick={() => {
+                          void deleteWeight(entry.id);
+                        }}
+                      >
+                        Confirm
+                      </button>
+                      <button type="button" className="ghost" onClick={() => setConfirmDeleteWeightId(null)}>
+                        Cancel
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="entry-actions">
+                      <button type="button" className="ghost" onClick={() => editWeight(entry)}>
+                        Edit
+                      </button>
+                      <button type="button" className="danger" onClick={() => setConfirmDeleteWeightId(entry.id)}>
+                        Delete
+                      </button>
+                    </div>
+                  )}
                 </div>
-              ) : (
-                <div className="entry-actions">
-                  <button type="button" className="ghost" onClick={() => editWeight(entry)}>
-                    Edit
-                  </button>
-                  <button type="button" className="danger" onClick={() => setConfirmDeleteWeightId(entry.id)}>
-                    Delete
-                  </button>
-                </div>
-              )}
-            </div>
-          ))}
+              ))
+            : null}
         </section>
 
         <section className="section">
@@ -2428,68 +2442,80 @@ function App() {
           {workoutError ? <p className="error-text">{workoutError}</p> : null}
           {workoutSuccess ? <p className="success-text">{workoutSuccess}</p> : null}
 
-          <h3>Recent Workouts</h3>
-          {recentWorkouts.map((workout) => (
-            <div className="entry" key={workout.id}>
-              <div className="entry-top">
-                <strong>{workout.name}</strong>
-                <span>{workout.date}</span>
-              </div>
-              <p>
-                {workout.lift_split}
-                {workout.secondary_muscle_group ? ` / ${workout.secondary_muscle_group}` : ""}
-              </p>
-              {workout.cardio_done ? (
-                <p className="entry-meta">
-                  {workout.cardio_type ?? "cardio"}
-                  {workout.cardio_distance_miles ? ` · ${workout.cardio_distance_miles} mi` : ""}
-                  {workout.cardio_duration_minutes ? ` · ${workout.cardio_duration_minutes} min` : ""}
-                  {isRun(workout) ? (() => {
-                    const pace = formatPace(workout.cardio_distance_miles, workout.cardio_duration_minutes);
-                    return pace ? ` · ${pace}` : "";
-                  })() : ""}
-                  {workout.cardio_run_type ? ` · ${RUN_TYPE_LABELS[workout.cardio_run_type] ?? workout.cardio_run_type}` : ""}
-                </p>
-              ) : null}
-              {workout.notes ? <p className="entry-notes">{workout.notes}</p> : null}
-              {workout.exercises.length > 0 ? (
-                <details className="exercise-summary">
-                  <summary>{workout.exercises.length} exercise{workout.exercises.length > 1 ? "s" : ""}</summary>
-                  <ul>
-                    {workout.exercises.map((exercise) => (
-                      <li key={exercise.id}>{formatExerciseSummary(exercise)}</li>
-                    ))}
-                  </ul>
-                </details>
-              ) : null}
-              {confirmDeleteWorkoutId === workout.id ? (
-                <div className="confirm-delete">
-                  <span>Delete this entry?</span>
-                  <button
-                    type="button"
-                    className="danger"
-                    onClick={() => {
-                      void deleteWorkout(workout.id);
-                    }}
-                  >
-                    Confirm
-                  </button>
-                  <button type="button" className="ghost" onClick={() => setConfirmDeleteWorkoutId(null)}>
-                    Cancel
-                  </button>
+          <h3 className="recent-heading">
+            <button
+              type="button"
+              className="recent-toggle"
+              onClick={() => setShowRecentWorkouts((v) => !v)}
+              aria-expanded={showRecentWorkouts}
+            >
+              <span>Recent Workouts</span>
+              <span className="month-accordion-chevron" aria-hidden="true">{showRecentWorkouts ? "−" : "+"}</span>
+            </button>
+          </h3>
+          {showRecentWorkouts
+            ? recentWorkouts.map((workout) => (
+                <div className="entry" key={workout.id}>
+                  <div className="entry-top">
+                    <strong>{workout.name}</strong>
+                    <span>{workout.date}</span>
+                  </div>
+                  <p>
+                    {workout.lift_split}
+                    {workout.secondary_muscle_group ? ` / ${workout.secondary_muscle_group}` : ""}
+                  </p>
+                  {workout.cardio_done ? (
+                    <p className="entry-meta">
+                      {workout.cardio_type ?? "cardio"}
+                      {workout.cardio_distance_miles ? ` · ${workout.cardio_distance_miles} mi` : ""}
+                      {workout.cardio_duration_minutes ? ` · ${workout.cardio_duration_minutes} min` : ""}
+                      {isRun(workout) ? (() => {
+                        const pace = formatPace(workout.cardio_distance_miles, workout.cardio_duration_minutes);
+                        return pace ? ` · ${pace}` : "";
+                      })() : ""}
+                      {workout.cardio_run_type ? ` · ${RUN_TYPE_LABELS[workout.cardio_run_type] ?? workout.cardio_run_type}` : ""}
+                    </p>
+                  ) : null}
+                  {workout.notes ? <p className="entry-notes">{workout.notes}</p> : null}
+                  {workout.exercises.length > 0 ? (
+                    <details className="exercise-summary">
+                      <summary>{workout.exercises.length} exercise{workout.exercises.length > 1 ? "s" : ""}</summary>
+                      <ul>
+                        {workout.exercises.map((exercise) => (
+                          <li key={exercise.id}>{formatExerciseSummary(exercise)}</li>
+                        ))}
+                      </ul>
+                    </details>
+                  ) : null}
+                  {confirmDeleteWorkoutId === workout.id ? (
+                    <div className="confirm-delete">
+                      <span>Delete this entry?</span>
+                      <button
+                        type="button"
+                        className="danger"
+                        onClick={() => {
+                          void deleteWorkout(workout.id);
+                        }}
+                      >
+                        Confirm
+                      </button>
+                      <button type="button" className="ghost" onClick={() => setConfirmDeleteWorkoutId(null)}>
+                        Cancel
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="entry-actions">
+                      <button type="button" className="ghost" onClick={() => editWorkout(workout)}>
+                        Edit
+                      </button>
+                      <button type="button" className="danger" onClick={() => setConfirmDeleteWorkoutId(workout.id)}>
+                        Delete
+                      </button>
+                    </div>
+                  )}
                 </div>
-              ) : (
-                <div className="entry-actions">
-                  <button type="button" className="ghost" onClick={() => editWorkout(workout)}>
-                    Edit
-                  </button>
-                  <button type="button" className="danger" onClick={() => setConfirmDeleteWorkoutId(workout.id)}>
-                    Delete
-                  </button>
-                </div>
-              )}
-            </div>
-          ))}
+              ))
+            : null}
         </section>
       </div>
     </main>
