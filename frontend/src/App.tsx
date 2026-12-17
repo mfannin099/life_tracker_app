@@ -638,70 +638,193 @@ function computeWeightMonthOverMonthChange(buckets: WeightMonthlyBucket[]) {
 
 type AppView = "dashboard" | "all_weights" | "all_workouts" | "running";
 
-function BottomNav({ view, setView }: { view: AppView; setView: (view: AppView) => void }) {
-  const tabs: { key: AppView; label: string; icon: ReactNode }[] = [
-    {
-      key: "dashboard",
-      label: "Home",
-      icon: (
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M3 11.5 12 4l9 7.5" />
-          <path d="M5.5 10v9a1 1 0 0 0 1 1h4v-5.5h3V20h4a1 1 0 0 0 1-1v-9" />
-        </svg>
-      ),
-    },
-    {
-      key: "all_weights",
-      label: "Weight",
-      icon: (
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <circle cx="12" cy="12" r="8.5" />
-          <path d="M12 8.5v4l2.6 1.6" />
-        </svg>
-      ),
-    },
-    {
-      key: "all_workouts",
-      label: "Workouts",
-      icon: (
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M6.5 7v10M17.5 7v10" />
-          <path d="M3.5 10v4M20.5 10v4" />
-          <path d="M6.5 12h11" />
-        </svg>
-      ),
-    },
-    {
-      key: "running",
-      label: "Running",
-      icon: (
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <circle cx="14.5" cy="4.5" r="1.6" fill="currentColor" stroke="none" />
-          <path d="M10.5 8.5 13 11l-1 4 3 4.5" />
-          <path d="M13 11l4-1.5 2 2" />
-          <path d="M9.5 12 6 14.5" />
-          <path d="M12 15l-2.5 1.5-1 3.5" />
-          <path d="M15 15l2 3.5" />
-        </svg>
-      ),
-    },
-  ];
+// Recharts takes colors as props, so these mirror the custom properties in
+// index.css. Lifting is always marigold and cardio is always chalk.
+const CHART = {
+  lift: "#f4b731",
+  cardio: "#dce8df",
+  average: "#f4b731",
+  people: ["#dce8df", "#8fb8d8", "#e58f7b", "#b9c96a", "#d9a5c7", "#9db0a2"],
+  grid: "#2c3d32",
+  tick: { fontSize: 12, fill: "#a3b3a7" },
+  tooltip: {
+    contentStyle: { background: "#0e1813", border: "none", borderRadius: 6, color: "#eef2ea", fontSize: 13 },
+    labelStyle: { color: "#b4c2b6" },
+    itemStyle: { color: "#eef2ea" },
+  },
+};
 
+// Stored values are lowercase keys such as "full_body".
+function formatLabel(value: string): string {
+  return humanizeFieldName(value);
+}
+
+function changeClass(change: number | null): string {
+  if (change === null || change === 0) return "change-none";
+  return change > 0 ? "change-up" : "change-down";
+}
+
+function describeDay(info: WorkoutDayInfo | undefined): { className: string; label: string } {
+  if (info?.lift && info.cardio) return { className: "day-both", label: "lift and cardio" };
+  if (info?.lift) return { className: "day-lift", label: "lift" };
+  if (info?.cardio) return { className: "day-cardio", label: "cardio" };
+  return { className: "day-none", label: "no training" };
+}
+
+function toDateKey(date: Date): string {
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${month}-${day}-${date.getFullYear()}`;
+}
+
+const NAV_TABS: { key: AppView; label: string }[] = [
+  { key: "dashboard", label: "Home" },
+  { key: "all_weights", label: "Weight" },
+  { key: "all_workouts", label: "Workouts" },
+  { key: "running", label: "Running" },
+];
+
+function SiteHeader({ view, setView }: { view: AppView; setView: (view: AppView) => void }) {
   return (
-    <nav className="bottom-nav">
-      {tabs.map((tab) => (
-        <button
-          key={tab.key}
-          type="button"
-          className={`bottom-nav-item${view === tab.key ? " active" : ""}`}
-          onClick={() => setView(tab.key)}
-        >
-          {tab.icon}
-          <span>{tab.label}</span>
-        </button>
-      ))}
-    </nav>
+    <div className="site-header">
+      <span className="site-name">Fitness Tracker</span>
+      <nav className="site-nav" aria-label="Main">
+        {NAV_TABS.map((tab) => (
+          <button
+            key={tab.key}
+            type="button"
+            className="site-nav-item"
+            aria-current={view === tab.key ? "page" : undefined}
+            onClick={() => {
+              setView(tab.key);
+              window.scrollTo({ top: 0 });
+            }}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </nav>
+    </div>
   );
+}
+
+function Field({ id, label, wide, children }: { id: string; label: string; wide?: boolean; children: ReactNode }) {
+  return (
+    <div className={`field${wide ? " field-wide" : ""}`}>
+      <label htmlFor={id}>{label}</label>
+      {children}
+    </div>
+  );
+}
+
+type ReadoutItem = { label: string; value: ReactNode; note?: ReactNode };
+
+function Readout({ items }: { items: ReadoutItem[] }) {
+  return (
+    <dl className="readout">
+      {items.map((item) => (
+        <div key={item.label}>
+          <dt>{item.label}</dt>
+          <dd>{item.value}</dd>
+          {item.note ? <dd className="readout-note">{item.note}</dd> : null}
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function Disclosure({
+  title,
+  meta,
+  open,
+  onToggle,
+  children,
+}: {
+  title: string;
+  meta?: string;
+  open: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <div className="disclosure">
+      <h3>
+        <button type="button" className="disclosure-toggle" onClick={onToggle} aria-expanded={open}>
+          <span>{title}</span>
+          {meta ? <span className="disclosure-meta">{meta}</span> : null}
+        </button>
+      </h3>
+      {open ? <div className="disclosure-body">{children}</div> : null}
+    </div>
+  );
+}
+
+function RowActions({
+  confirming,
+  onEdit,
+  onAskDelete,
+  onConfirmDelete,
+  onCancelDelete,
+}: {
+  confirming: boolean;
+  onEdit: () => void;
+  onAskDelete: () => void;
+  onConfirmDelete: () => void;
+  onCancelDelete: () => void;
+}) {
+  if (confirming) {
+    return (
+      <div className="row-actions">
+        <span>Delete this entry?</span>
+        <button type="button" className="button-danger" onClick={onConfirmDelete}>
+          Delete
+        </button>
+        <button type="button" className="button-text" onClick={onCancelDelete}>
+          Cancel
+        </button>
+      </div>
+    );
+  }
+  return (
+    <div className="row-actions">
+      <button type="button" className="button-text" onClick={onEdit}>
+        Edit
+      </button>
+      <button type="button" className="button-text button-text-danger" onClick={onAskDelete}>
+        Delete
+      </button>
+    </div>
+  );
+}
+
+function Pager({ page, total, onChange }: { page: number; total: number; onChange: (page: number) => void }) {
+  if (total <= 1) return null;
+  return (
+    <div className="pager">
+      <button type="button" className="button-quiet" onClick={() => onChange(page - 1)} disabled={page === 0}>
+        Previous
+      </button>
+      <span>
+        Page {page + 1} of {total}
+      </span>
+      <button type="button" className="button-quiet" onClick={() => onChange(page + 1)} disabled={page >= total - 1}>
+        Next
+      </button>
+    </div>
+  );
+}
+
+// One line for a workout's cardio, e.g. "Running, 2 mi, 18 min, 9:00 /mi, Easy run".
+function describeCardio(workout: Workout): string {
+  return [
+    formatLabel(workout.cardio_type ?? "cardio"),
+    workout.cardio_distance_miles ? `${workout.cardio_distance_miles} mi` : null,
+    workout.cardio_duration_minutes ? `${workout.cardio_duration_minutes} min` : null,
+    isRun(workout) ? formatPace(workout.cardio_distance_miles, workout.cardio_duration_minutes) : null,
+    workout.cardio_run_type ? RUN_TYPE_LABELS[workout.cardio_run_type] ?? workout.cardio_run_type : null,
+  ]
+    .filter(Boolean)
+    .join(", ");
 }
 
 function App() {
@@ -804,7 +927,7 @@ function App() {
         );
         return;
       }
-      setWeightSuccess(`✓ Weight ${isEditing ? "updated" : "added"} for ${weightForm.name}!`);
+      setWeightSuccess(`Weight ${isEditing ? "updated" : "added"} for ${weightForm.name}.`);
       rememberName(weightForm.name);
       setWeightForm(resetWeightForm());
       setEditingWeightId(null);
@@ -896,7 +1019,7 @@ function App() {
         );
         return;
       }
-      setWorkoutSuccess(`✓ Workout ${isEditing ? "updated" : "logged"} for ${workoutForm.name}!`);
+      setWorkoutSuccess(`Workout ${isEditing ? "updated" : "logged"} for ${workoutForm.name}.`);
       rememberName(workoutForm.name);
       setWorkoutForm(resetWorkoutForm());
       setDraftExercises([]);
@@ -1047,67 +1170,52 @@ function App() {
   function renderMonthCalendar(monthDate: Date, workoutsForMonth: Workout[]) {
     const grid = buildMonthGrid(monthDate);
     const dayInfo = buildWorkoutDayInfo(workoutsForMonth);
-    const monthLabel = formatMonthLabel(monthDate);
 
     return (
-      <div className="workout-heatmap">
-        <div className="workout-heatmap-legend">
-          <span className="legend-swatch legend-swatch-lift">Lift</span>
-          <span className="legend-swatch legend-swatch-cardio">Cardio</span>
-          <span className="legend-swatch legend-swatch-split">Lift + Cardio</span>
-          <span className="legend-swatch legend-swatch-inactive">Rest / none</span>
+      <div className="calendar">
+        <div className="calendar-grid calendar-weekdays" aria-hidden="true">
+          {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((day) => (
+            <span key={day}>{day}</span>
+          ))}
         </div>
-        <div className="calendar-weekdays" aria-hidden="true">
-          <span>Sun</span>
-          <span>Mon</span>
-          <span>Tue</span>
-          <span>Wed</span>
-          <span>Thu</span>
-          <span>Fri</span>
-          <span>Sat</span>
-        </div>
-        <div className="calendar-grid" role="grid" aria-label={`Workout heatmap for ${monthLabel}`}>
+        <div className="calendar-grid" role="group" aria-label={`Training days in ${formatMonthLabel(monthDate)}`}>
           {grid.map((cell) => {
             if (!cell.date) {
-              return <div className="calendar-cell calendar-cell-empty" key={cell.key} aria-hidden="true" />;
+              return <div key={cell.key} aria-hidden="true" />;
             }
-
-            const dayKey = `${String(cell.date.getMonth() + 1).padStart(2, "0")}-${String(
-              cell.date.getDate(),
-            ).padStart(2, "0")}-${cell.date.getFullYear()}`;
-            const info = dayInfo.get(dayKey);
-            const hasLift = info?.lift ?? false;
-            const hasCardio = info?.cardio ?? false;
+            const status = describeDay(dayInfo.get(toDateKey(cell.date)));
             const isToday = cell.date.toDateString() === now.toDateString();
-
-            let statusClass = "calendar-cell-inactive";
-            let statusLabel = "rest / no activity";
-            if (hasLift && hasCardio) {
-              statusClass = "calendar-cell-split";
-              statusLabel = "lift + cardio";
-            } else if (hasLift) {
-              statusClass = "calendar-cell-active";
-              statusLabel = "lift workout";
-            } else if (hasCardio) {
-              statusClass = "calendar-cell-cardio";
-              statusLabel = "cardio only";
-            }
-
+            const description = `${formatCalendarDay(cell.date)}: ${status.label}`;
             return (
               <div
-                className={["calendar-cell", statusClass, isToday ? "calendar-cell-today" : ""]
-                  .filter(Boolean)
-                  .join(" ")}
+                className={`day ${status.className}${isToday ? " day-today" : ""}`}
                 key={cell.key}
-                role="gridcell"
-                aria-label={`${formatCalendarDay(cell.date)}: ${statusLabel}`}
-                title={`${formatCalendarDay(cell.date)}: ${statusLabel}`}
+                role="img"
+                aria-label={description}
+                title={description}
               >
-                <span className="calendar-day-number">{formatCalendarDay(cell.date)}</span>
+                <span>{formatCalendarDay(cell.date)}</span>
               </div>
             );
           })}
         </div>
+        {renderDayLegend()}
+      </div>
+    );
+  }
+
+  function renderDayLegend() {
+    return (
+      <div className="legend">
+        <span>
+          <i className="day day-lift" /> Lift
+        </span>
+        <span>
+          <i className="day day-cardio" /> Cardio
+        </span>
+        <span>
+          <i className="day day-both" /> Both
+        </span>
       </div>
     );
   }
@@ -1135,7 +1243,6 @@ function App() {
     
     // Get unique user names BEFORE using them in calculations
     const userNames = Array.from(new Set(allWeights.map((w) => w.name)));
-    const colors = ["#38bdf8", "#818cf8", "#c084fc", "#f472b6", "#fb923c", "#4ade80"];
 
     // Compute per-date average weight and 7-day moving average
     try {
@@ -1166,270 +1273,177 @@ function App() {
 
     return (
       <main>
-        <BottomNav view={view} setView={setView} />
+        <SiteHeader view={view} setView={setView} />
         <header className="page-header">
-          <h1>All Weight Entries</h1>
-          <p>Complete history of recorded weights.</p>
+          <h1>Weight</h1>
+          <p>{allWeights.length} entries logged</p>
         </header>
-        <section className="section">
-          <button type="button" className="ghost" onClick={() => setView("dashboard")}>
-            Back to Dashboard
-          </button>
 
-          <div style={{ marginTop: "20px", marginBottom: "30px" }}>
-            <h3 style={{ marginTop: 0 }}>Weight Trend</h3>
-            <ResponsiveContainer width="100%" height={400}>
-              <LineChart data={chartData} margin={{ top: 5, right: 30, left: 0, bottom: 5 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#333338" />
-                <XAxis
-                  dataKey="date"
-                  tick={{ fontSize: 13, fill: "#a8a8af" }}
-                  angle={-45}
-                  textAnchor="end"
-                  height={80}
-                  stroke="#333338"
-                />
-                <YAxis
-                  domain={['dataMin - 5', 'dataMax + 5']}
-                  tick={{ fontSize: 12, fill: "#a8a8af" }}
-                  stroke="#333338"
-                  label={{ value: 'Weight (lbs)', angle: -90, position: 'insideLeft', fill: "#a8a8af" }}
-                />
-                <Tooltip
-                  contentStyle={{ backgroundColor: '#212124', border: '1px solid #333338', borderRadius: '10px', color: '#f4f4f5' }}
-                  labelStyle={{ color: '#f4f4f5' }}
-                  formatter={(value) => {
-                    const numericValue =
-                      typeof value === "number"
-                        ? value
-                        : Array.isArray(value) && typeof value[0] === "number"
-                          ? value[0]
-                          : null;
-                    return numericValue !== null ? numericValue.toFixed(1) : "-";
-                  }}
-                />
-                <Legend
-                  wrapperStyle={{ paddingTop: '20px', color: '#a8a8af' }}
-                  iconType="line"
-                />
-                {userNames.map((userName, idx) => (
-                  <Line
-                    key={userName}
-                    type="monotone"
-                    dataKey={userName}
-                    stroke={colors[idx % colors.length]}
-                    name={userName}
-                    connectNulls={true}
-                    dot={false}
-                    strokeWidth={2}
-                  />
-                ))}
-                {/* 7-day moving average (orange line) */}
+        <section className="panel">
+          <h2>Trend</h2>
+          <ResponsiveContainer width="100%" height={340}>
+            <LineChart data={chartData} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
+              <CartesianGrid stroke={CHART.grid} vertical={false} />
+              <XAxis
+                dataKey="date"
+                tick={CHART.tick}
+                tickFormatter={(value: string) => formatShortDate(toDate(value))}
+                minTickGap={48}
+                stroke={CHART.grid}
+                tickLine={false}
+                tickMargin={10}
+              />
+              <YAxis
+                domain={["dataMin - 5", "dataMax + 5"]}
+                tick={CHART.tick}
+                tickFormatter={(value: number) => String(Math.round(value))}
+                axisLine={false}
+                tickLine={false}
+              />
+              <Tooltip
+                {...CHART.tooltip}
+                formatter={(value) => {
+                  const numericValue =
+                    typeof value === "number"
+                      ? value
+                      : Array.isArray(value) && typeof value[0] === "number"
+                        ? value[0]
+                        : null;
+                  return numericValue !== null ? `${numericValue.toFixed(1)} lbs` : "-";
+                }}
+              />
+              <Legend wrapperStyle={{ paddingTop: 16, fontSize: 13 }} iconType="plainline" />
+              {userNames.map((userName, idx) => (
                 <Line
+                  key={userName}
                   type="monotone"
-                  dataKey="moving_avg"
-                  stroke="#fb923c"
-                  name="7-day avg"
-                  strokeWidth={3}
-                  dot={false}
+                  dataKey={userName}
+                  stroke={CHART.people[idx % CHART.people.length]}
+                  name={userName}
                   connectNulls={true}
+                  dot={false}
+                  strokeWidth={1.5}
                 />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
+              ))}
+              <Line
+                type="monotone"
+                dataKey="moving_avg"
+                stroke={CHART.average}
+                name="7-day average"
+                strokeWidth={3}
+                dot={false}
+                connectNulls={true}
+              />
+            </LineChart>
+          </ResponsiveContainer>
+        </section>
 
-          <section className="workout-analytics">
-            <div className="workout-analytics-header">
-              <div>
-                <span className="insights-kicker">Weekly Trends</span>
-                <h3 style={{ margin: "6px 0 0" }}>Average weight per week (last {WEEKS_OF_HISTORY} weeks)</h3>
+        <div className="split">
+          <section className="panel">
+            <h2>By week</h2>
+            <p className="panel-note">Average of every entry logged that week, last {WEEKS_OF_HISTORY} weeks.</p>
+            {userNames.map((userName) => (
+              <div className="person" key={userName}>
+                {userNames.length > 1 ? <h3>{userName}</h3> : null}
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th>Week</th>
+                      <th className="num">Average</th>
+                      <th className="num">Entries</th>
+                      <th className="num">Change</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {computeWeightWeekOverWeekChange(buildWeightWeeklyBuckets(allWeights, userName, now)).map((bucket) => (
+                      <tr key={bucket.key}>
+                        <td>
+                          {bucket.label}
+                          {bucket.isCurrentWeek ? <span className="tag">so far</span> : null}
+                        </td>
+                        <td className="num">{bucket.average !== null ? bucket.average.toFixed(1) : "—"}</td>
+                        <td className="num">{bucket.count > 0 ? bucket.count : "—"}</td>
+                        <td className={`num${bucket.change === null ? " change-none" : ""}`}>{bucket.changeLabel}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
-            </div>
-
-            <div className="workout-analytics-grid">
-              {userNames.map((userName) => {
-                const weeklyBuckets = buildWeightWeeklyBuckets(allWeights, userName, now);
-                const weeklyTrendData = computeWeightWeekOverWeekChange(weeklyBuckets);
-                return (
-                  <article className="analytics-panel analytics-panel-wide" key={userName}>
-                    <div className="analytics-panel-title">
-                      <h4>{userName}</h4>
-                      <span>Average of every entry logged that week</span>
-                    </div>
-                    <table className="recency-table">
-                      <thead>
-                        <tr>
-                          <th>Week</th>
-                          <th>Avg Weight (lbs)</th>
-                          <th>Entries</th>
-                          <th>vs Previous Week</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {weeklyTrendData.map((bucket) => (
-                          <tr key={bucket.key}>
-                            <td>
-                              {bucket.label}
-                              {bucket.isCurrentWeek ? " *" : ""}
-                            </td>
-                            <td>{bucket.average !== null ? bucket.average.toFixed(1) : "—"}</td>
-                            <td>{bucket.count > 0 ? bucket.count : "—"}</td>
-                            <td
-                              className={
-                                bucket.change === null
-                                  ? "trend-change-neutral"
-                                  : bucket.change > 0
-                                    ? "trend-change-positive"
-                                    : bucket.change < 0
-                                      ? "trend-change-negative"
-                                      : "trend-change-neutral"
-                              }
-                            >
-                              {bucket.changeLabel}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </article>
-                );
-              })}
-            </div>
-            {userNames.length > 0 && (
-              <p className="trend-partial-note">
-                * Current week in progress — average reflects entries logged so far this week.
-              </p>
-            )}
+            ))}
           </section>
 
-          <section className="workout-analytics">
-            <div className="workout-analytics-header">
-              <div>
-                <span className="insights-kicker">Monthly Trends</span>
-                <h3 style={{ margin: "6px 0 0" }}>Weight change per month (last 6 months)</h3>
+          <section className="panel">
+            <h2>By month</h2>
+            <p className="panel-note">Last entry of each month against the month before.</p>
+            {userNames.map((userName) => (
+              <div className="person" key={userName}>
+                {userNames.length > 1 ? <h3>{userName}</h3> : null}
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th>Month</th>
+                      <th className="num">Weight</th>
+                      <th className="num">Change</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {computeWeightMonthOverMonthChange(buildWeightMonthlyBuckets(allWeights, userName, now)).map((bucket) => (
+                      <tr key={bucket.key}>
+                        <td>
+                          {bucket.label}
+                          {bucket.isCurrentMonth ? <span className="tag">so far</span> : null}
+                        </td>
+                        <td className="num">{bucket.value !== null ? bucket.value.toFixed(1) : "—"}</td>
+                        <td className={`num${bucket.change === null ? " change-none" : ""}`}>{bucket.changeLabel}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
-            </div>
-
-            <div className="workout-analytics-grid">
-              {userNames.map((userName) => {
-                const buckets = buildWeightMonthlyBuckets(allWeights, userName, now);
-                const trendData = computeWeightMonthOverMonthChange(buckets);
-                return (
-                  <article className="analytics-panel analytics-panel-wide" key={userName}>
-                    <div className="analytics-panel-title">
-                      <h4>{userName}</h4>
-                      <span>End-of-month weight vs previous month</span>
-                    </div>
-                    <table className="recency-table">
-                      <thead>
-                        <tr>
-                          <th>Month</th>
-                          <th>Weight (lbs)</th>
-                          <th>vs Previous Month</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {trendData.map((bucket) => (
-                          <tr key={bucket.key}>
-                            <td>
-                              {bucket.label}
-                              {bucket.isCurrentMonth ? " *" : ""}
-                            </td>
-                            <td>{bucket.value !== null ? bucket.value.toFixed(1) : "—"}</td>
-                            <td
-                              className={
-                                bucket.change === null
-                                  ? "trend-change-neutral"
-                                  : bucket.change > 0
-                                    ? "trend-change-positive"
-                                    : bucket.change < 0
-                                      ? "trend-change-negative"
-                                      : "trend-change-neutral"
-                              }
-                            >
-                              {bucket.changeLabel}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </article>
-                );
-              })}
-            </div>
-            {userNames.length > 0 && (
-              <p className="trend-partial-note">
-                * Current month in progress — weight reflects the most recent entry through today, not a full
-                month-end value.
-              </p>
-            )}
+            ))}
           </section>
+        </div>
 
-          <div className="table-wrap">
-            <table className="data-table">
+        <section className="panel">
+          <h2>All entries</h2>
+          <div className="table-scroll">
+            <table className="table">
               <thead>
                 <tr>
-                  <th>Name</th>
                   <th>Date</th>
-                  <th>Weight (lbs)</th>
-                  <th>Actions</th>
+                  <th>Name</th>
+                  <th className="num">Weight (lbs)</th>
+                  <th>
+                    <span className="visually-hidden">Actions</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
                 {paginatedWeights.map((entry) => (
                   <tr key={entry.id}>
+                    <td className="nowrap">{entry.date}</td>
                     <td>{entry.name}</td>
-                    <td>{entry.date}</td>
-                    <td>{entry.weight}</td>
+                    <td className="num">{entry.weight.toFixed(1)}</td>
                     <td>
-                      {confirmDeleteWeightId === entry.id ? (
-                        <div className="table-row-actions">
-                          <span>Delete?</span>
-                          <button type="button" className="danger" onClick={() => void deleteWeight(entry.id)}>
-                            Confirm
-                          </button>
-                          <button type="button" className="ghost" onClick={() => setConfirmDeleteWeightId(null)}>
-                            Cancel
-                          </button>
-                        </div>
-                      ) : (
-                        <div className="table-row-actions">
-                          <button type="button" className="ghost" onClick={() => editWeight(entry)}>
-                            Edit
-                          </button>
-                          <button type="button" className="danger" onClick={() => setConfirmDeleteWeightId(entry.id)}>
-                            Delete
-                          </button>
-                        </div>
-                      )}
+                      <RowActions
+                        confirming={confirmDeleteWeightId === entry.id}
+                        onEdit={() => editWeight(entry)}
+                        onAskDelete={() => setConfirmDeleteWeightId(entry.id)}
+                        onConfirmDelete={() => void deleteWeight(entry.id)}
+                        onCancelDelete={() => setConfirmDeleteWeightId(null)}
+                      />
                     </td>
                   </tr>
                 ))}
+                {paginatedWeights.length === 0 ? (
+                  <tr>
+                    <td colSpan={4}>No weights logged yet.</td>
+                  </tr>
+                ) : null}
               </tbody>
             </table>
           </div>
-
-          <div style={{ marginTop: "20px", display: "flex", gap: "10px", justifyContent: "center", alignItems: "center" }}>
-            <button
-              type="button"
-              className="ghost"
-              onClick={() => setWeightsPage(Math.max(0, weightsPage - 1))}
-              disabled={weightsPage === 0}
-            >
-              ← Previous
-            </button>
-            <span style={{ margin: "0 10px", fontSize: "0.9rem" }}>
-              Page {weightsPage + 1} of {totalPages}
-            </span>
-            <button
-              type="button"
-              className="ghost"
-              onClick={() => setWeightsPage(Math.min(totalPages - 1, weightsPage + 1))}
-              disabled={weightsPage >= totalPages - 1}
-            >
-              Next →
-            </button>
-          </div>
+          <Pager page={weightsPage} total={totalPages} onChange={setWeightsPage} />
         </section>
       </main>
     );
@@ -1442,7 +1456,7 @@ function App() {
       legs: "Legs",
       shoulders: "Shoulders",
       arms: "Arms",
-      full_body: "Full Body",
+      full_body: "Full body",
       rest: "Rest",
       other: "Other",
     };
@@ -1469,7 +1483,7 @@ function App() {
         count: allWorkouts.filter((workout) => workout.lift_split === "legs").length,
       },
       {
-        label: "Full Body",
+        label: "Full body",
         count: allWorkouts.filter((workout) => workout.lift_split === "full_body").length,
       },
       {
@@ -1520,144 +1534,108 @@ function App() {
 
     return (
       <main>
-        <BottomNav view={view} setView={setView} />
+        <SiteHeader view={view} setView={setView} />
         <header className="page-header">
-          <h1>All Workout Entries</h1>
-          <p>Complete history of recorded workouts.</p>
+          <h1>Workouts</h1>
+          <p>{allWorkouts.length} workouts logged</p>
         </header>
-        <section className="section">
-          <button type="button" className="ghost" onClick={() => setView("dashboard")}>
-            Back to Dashboard
-          </button>
-          <section className="workout-analytics">
-            <div className="workout-analytics-header">
-              <div>
-                <span className="insights-kicker">Workout Analytics</span>
-                <h3 style={{ margin: "6px 0 0" }}>Training breakdown</h3>
-              </div>
-              <div className="analytics-summary-chip">
-                <span>Total workouts</span>
-                <strong>{allWorkouts.length}</strong>
-              </div>
-            </div>
 
-            <div className="workout-analytics-grid">
-              <article className="analytics-panel analytics-panel-wide">
-                <div className="analytics-panel-title">
-                  <h4>Lift Split Analysis</h4>
-                  <span>Raw split counts and broader focus buckets</span>
-                </div>
-
-                <div className="analytics-list">
-                  {liftSplitCounts.map((item) => (
-                    <div className="analytics-row" key={item.key}>
-                      <div className="analytics-row-label">
-                        <span>{item.label}</span>
-                        <strong>{item.count}</strong>
-                      </div>
-                      <div className="analytics-bar-track">
-                        <div
-                          className="analytics-bar-fill analytics-bar-fill-blue"
-                          style={{ width: `${(item.count / liftSplitMax) * 100}%` }}
-                        />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="focus-chip-row">
-                  {broadFocusCounts.map((item) => (
-                    <div className="focus-chip" key={item.label}>
-                      <span>{item.label}</span>
-                      <strong>{item.count}</strong>
-                      <em>{allWorkouts.length > 0 ? Math.round((item.count / allWorkouts.length) * 100) : 0}%</em>
-                    </div>
-                  ))}
-                </div>
-              </article>
-
-              <article className="analytics-panel analytics-panel-wide">
-                <div className="analytics-panel-title">
-                  <h4>Time Since Last Lift</h4>
-                  <span>Days since each main split was last trained</span>
-                </div>
-
-                <table className="recency-table">
-                  <thead>
-                    <tr>
-                      <th>Split</th>
-                      <th>Days ago</th>
-                      <th>Last trained</th>
-                      <th>Sessions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {splitRecency.map((row) => (
-                      <tr key={row.key}>
-                        <td>
-                          <span className={`recency-dot recency-dot-${row.tone}`} aria-hidden="true" />
-                          {row.label}
-                        </td>
-                        <td>
-                          {row.daysAgo === null
-                            ? "Never"
-                            : row.daysAgo === 0
-                              ? "Today"
-                              : `${row.daysAgo}d`}
-                        </td>
-                        <td>{row.lastDate ?? "—"}</td>
-                        <td>{row.total}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </article>
-            </div>
+        <div className="split">
+          <section className="panel">
+            <h2>Lift splits</h2>
+            <p className="panel-note">How often each split has been trained, all time.</p>
+            <ul className="bar-list">
+              {liftSplitCounts.map((item) => (
+                <li key={item.key}>
+                  <span>{item.label}</span>
+                  <span className="bar-track">
+                    <span className="bar-fill" style={{ width: `${(item.count / liftSplitMax) * 100}%` }} />
+                  </span>
+                  <strong>{item.count}</strong>
+                </li>
+              ))}
+            </ul>
           </section>
-          <section className="workout-analytics">
-            <div className="workout-analytics-header">
-              <div>
-                <span className="insights-kicker">Monthly Trends</span>
-                <h3 style={{ margin: "6px 0 0" }}>Workouts per month (last 6 months)</h3>
-              </div>
-            </div>
 
-            <div style={{ marginTop: "14px", marginBottom: "20px" }}>
-              <ResponsiveContainer width="100%" height={280}>
-                <BarChart data={monthlyTrendData} margin={{ top: 5, right: 20, left: 0, bottom: 5 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#333338" vertical={false} />
-                  <XAxis dataKey="label" tick={{ fontSize: 12, fill: "#a8a8af" }} stroke="#333338" />
-                  <YAxis
-                    allowDecimals={false}
-                    tick={{ fontSize: 12, fill: "#a8a8af" }}
-                    stroke="#333338"
-                    label={{ value: "Workouts", angle: -90, position: "insideLeft", fill: "#a8a8af" }}
-                  />
-                  <Tooltip
-                    contentStyle={{ backgroundColor: "#212124", border: "1px solid #333338", borderRadius: "10px", color: "#f4f4f5" }}
-                    labelStyle={{ color: "#f4f4f5" }}
-                    formatter={(value, _name, item) => {
-                      const count = Number(value);
-                      const isCurrentMonth = Boolean(
-                        (item?.payload as MonthlyTrendBucket | undefined)?.isCurrentMonth,
-                      );
-                      return [
-                        `${count} workout${count === 1 ? "" : "s"}${isCurrentMonth ? " (partial month)" : ""}`,
-                        "Count",
-                      ];
-                    }}
-                  />
-                  <Bar dataKey="count" fill="#38bdf8" radius={[4, 4, 0, 0]} maxBarSize={56} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
+          <div className="stack">
+            <section className="panel">
+              <h2>Time since last lift</h2>
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>Split</th>
+                    <th className="num">Days ago</th>
+                    <th className="num">Last trained</th>
+                    <th className="num">Sessions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {splitRecency.map((row) => (
+                    <tr key={row.key}>
+                      <td>{row.label}</td>
+                      <td className={`num recency-${row.tone}`}>
+                        {row.daysAgo === null ? "Never" : row.daysAgo === 0 ? "Today" : row.daysAgo}
+                      </td>
+                      <td className="num nowrap">{row.lastDate ?? "—"}</td>
+                      <td className="num">{row.total}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
 
-            <table className="recency-table">
+            <section className="panel">
+              <h2>Focus</h2>
+              <Readout
+                items={broadFocusCounts.map((item) => ({
+                  label: item.label,
+                  value: item.count,
+                  note: `${allWorkouts.length > 0 ? Math.round((item.count / allWorkouts.length) * 100) : 0}%`,
+                }))}
+              />
+            </section>
+          </div>
+        </div>
+
+        <section className="panel">
+          <h2>By month</h2>
+          <div className="split split-inner">
+            <ResponsiveContainer width="100%" height={280}>
+              <BarChart data={monthlyTrendData} margin={{ top: 8, right: 8, left: -24, bottom: 0 }}>
+                <CartesianGrid stroke={CHART.grid} vertical={false} />
+                <XAxis
+                  dataKey="label"
+                  tick={CHART.tick}
+                  tickFormatter={(value: string) => value.slice(0, 3)}
+                  stroke={CHART.grid}
+                  tickLine={false}
+                  tickMargin={8}
+                />
+                <YAxis allowDecimals={false} tick={CHART.tick} axisLine={false} tickLine={false} />
+                <Tooltip
+                  {...CHART.tooltip}
+                  cursor={{ fill: CHART.grid }}
+                  formatter={(value, _name, item) => {
+                    const count = Number(value);
+                    const isCurrentMonth = Boolean(
+                      (item?.payload as MonthlyTrendBucket | undefined)?.isCurrentMonth,
+                    );
+                    return [
+                      `${count} workout${count === 1 ? "" : "s"}${isCurrentMonth ? " so far" : ""}`,
+                      "Logged",
+                    ];
+                  }}
+                />
+                <Bar dataKey="count" fill={CHART.lift} radius={[3, 3, 0, 0]} maxBarSize={44} />
+              </BarChart>
+            </ResponsiveContainer>
+
+            <table className="table">
               <thead>
                 <tr>
                   <th>Month</th>
-                  <th>Workouts</th>
-                  <th>vs Previous Month</th>
+                  <th className="num">Workouts</th>
+                  <th className="num">Change</th>
                 </tr>
               </thead>
               <tbody>
@@ -1665,102 +1643,72 @@ function App() {
                   <tr key={bucket.key}>
                     <td>
                       {bucket.label}
-                      {bucket.isCurrentMonth ? " *" : ""}
+                      {bucket.isCurrentMonth ? <span className="tag">so far</span> : null}
                     </td>
-                    <td>{bucket.count}</td>
-                    <td
-                      className={
-                        bucket.change === null
-                          ? "trend-change-neutral"
-                          : bucket.change > 0
-                            ? "trend-change-positive"
-                            : bucket.change < 0
-                              ? "trend-change-negative"
-                              : "trend-change-neutral"
-                      }
-                    >
-                      {bucket.changeLabel}
-                    </td>
+                    <td className="num">{bucket.count}</td>
+                    <td className={`num ${changeClass(bucket.change)}`}>{bucket.changeLabel}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
-            {monthlyTrendData.some((bucket) => bucket.isCurrentMonth) && (
-              <p className="trend-partial-note">* Current month in progress — count reflects data through today.</p>
-            )}
-          </section>
-          <section className="workout-month-breakdown">
-            {monthlyTrendBuckets.map((bucket) => {
-              const liftCount = countLiftsInRange(allWorkouts, bucket.monthStart, bucket.monthEnd);
-              const cardioCount = countCardioInRange(allWorkouts, bucket.monthStart, bucket.monthEnd);
-              const isOpen = expandedMonth === bucket.key;
-              return (
-                <div className="month-accordion-item" key={bucket.key}>
-                  <button
-                    type="button"
-                    className="month-accordion-header"
-                    onClick={() => setExpandedMonth(isOpen ? null : bucket.key)}
-                    aria-expanded={isOpen}
-                  >
-                    <span>
-                      {bucket.label}
-                      {bucket.isCurrentMonth ? " *" : ""}
-                    </span>
-                    <span>
-                      {liftCount} lift{liftCount === 1 ? "" : "s"} · {cardioCount} cardio
-                    </span>
-                    <span className="month-accordion-chevron">{isOpen ? "−" : "+"}</span>
-                  </button>
-                  {isOpen && (
-                    <div className="month-accordion-body">
-                      {renderMonthCalendar(
-                        bucket.monthStart,
-                        allWorkouts.filter((w) => {
-                          const d = toDate(w.date);
-                          return d >= bucket.monthStart && d <= bucket.monthEnd;
-                        }),
-                      )}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </section>
-          <div className="table-wrap">
-            <table className="data-table">
+          </div>
+        </section>
+
+        <section className="panel">
+          <h2>Calendars</h2>
+          {monthlyTrendBuckets.map((bucket) => {
+            const liftCount = countLiftsInRange(allWorkouts, bucket.monthStart, bucket.monthEnd);
+            const cardioCount = countCardioInRange(allWorkouts, bucket.monthStart, bucket.monthEnd);
+            const isOpen = expandedMonth === bucket.key;
+            return (
+              <Disclosure
+                key={bucket.key}
+                title={bucket.label}
+                meta={`${liftCount} lift${liftCount === 1 ? "" : "s"}, ${cardioCount} cardio`}
+                open={isOpen}
+                onToggle={() => setExpandedMonth(isOpen ? null : bucket.key)}
+              >
+                {renderMonthCalendar(
+                  bucket.monthStart,
+                  allWorkouts.filter((w) => {
+                    const d = toDate(w.date);
+                    return d >= bucket.monthStart && d <= bucket.monthEnd;
+                  }),
+                )}
+              </Disclosure>
+            );
+          })}
+        </section>
+
+        <section className="panel">
+          <h2>All entries</h2>
+          <div className="table-scroll">
+            <table className="table table-wide">
               <thead>
                 <tr>
-                  <th>Name</th>
                   <th>Date</th>
-                  <th>Lift Split</th>
+                  <th>Name</th>
+                  <th>Split</th>
                   <th>Secondary</th>
                   <th>Cardio</th>
                   <th>Exercises</th>
                   <th>Notes</th>
-                  <th>Actions</th>
+                  <th>
+                    <span className="visually-hidden">Actions</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
                 {paginatedWorkouts.map((entry) => (
                   <tr key={entry.id}>
+                    <td className="nowrap">{entry.date}</td>
                     <td>{entry.name}</td>
-                    <td>{entry.date}</td>
-                    <td>{entry.lift_split}</td>
-                    <td>{entry.secondary_muscle_group ?? "-"}</td>
-                    <td>
-                      {entry.cardio_done
-                        ? [
-                            `${entry.cardio_type ?? "cardio"} (${entry.cardio_distance_miles ?? "-"} mi / ${entry.cardio_duration_minutes ?? "-"} min)`,
-                            isRun(entry) ? formatPace(entry.cardio_distance_miles, entry.cardio_duration_minutes) : null,
-                            entry.cardio_run_type ? RUN_TYPE_LABELS[entry.cardio_run_type] ?? entry.cardio_run_type : null,
-                          ]
-                            .filter(Boolean)
-                            .join(" · ")
-                        : "No"}
-                    </td>
+                    <td className="nowrap">{formatLabel(entry.lift_split)}</td>
+                    <td>{entry.secondary_muscle_group ? formatLabel(entry.secondary_muscle_group) : "—"}</td>
+                    <td>{entry.cardio_done ? describeCardio(entry) : "—"}</td>
                     <td>
                       {entry.exercises.length > 0 ? (
-                        <details className="exercise-summary">
+                        <details className="exercises">
                           <summary>
                             {entry.exercises.length} exercise{entry.exercises.length > 1 ? "s" : ""}
                           </summary>
@@ -1771,59 +1719,30 @@ function App() {
                           </ul>
                         </details>
                       ) : (
-                        "-"
+                        "—"
                       )}
                     </td>
-                    <td>{entry.notes ?? "-"}</td>
+                    <td>{entry.notes ?? "—"}</td>
                     <td>
-                      {confirmDeleteWorkoutId === entry.id ? (
-                        <div className="table-row-actions">
-                          <span>Delete?</span>
-                          <button type="button" className="danger" onClick={() => void deleteWorkout(entry.id)}>
-                            Confirm
-                          </button>
-                          <button type="button" className="ghost" onClick={() => setConfirmDeleteWorkoutId(null)}>
-                            Cancel
-                          </button>
-                        </div>
-                      ) : (
-                        <div className="table-row-actions">
-                          <button type="button" className="ghost" onClick={() => editWorkout(entry)}>
-                            Edit
-                          </button>
-                          <button type="button" className="danger" onClick={() => setConfirmDeleteWorkoutId(entry.id)}>
-                            Delete
-                          </button>
-                        </div>
-                      )}
+                      <RowActions
+                        confirming={confirmDeleteWorkoutId === entry.id}
+                        onEdit={() => editWorkout(entry)}
+                        onAskDelete={() => setConfirmDeleteWorkoutId(entry.id)}
+                        onConfirmDelete={() => void deleteWorkout(entry.id)}
+                        onCancelDelete={() => setConfirmDeleteWorkoutId(null)}
+                      />
                     </td>
                   </tr>
                 ))}
+                {paginatedWorkouts.length === 0 ? (
+                  <tr>
+                    <td colSpan={8}>No workouts logged yet.</td>
+                  </tr>
+                ) : null}
               </tbody>
             </table>
           </div>
-
-          <div style={{ marginTop: "20px", display: "flex", gap: "10px", justifyContent: "center", alignItems: "center" }}>
-            <button
-              type="button"
-              className="ghost"
-              onClick={() => setWorkoutsPage(Math.max(0, workoutsPage - 1))}
-              disabled={workoutsPage === 0}
-            >
-              ← Previous
-            </button>
-            <span style={{ margin: "0 10px", fontSize: "0.9rem" }}>
-              Page {workoutsPage + 1} of {totalWorkoutPages}
-            </span>
-            <button
-              type="button"
-              className="ghost"
-              onClick={() => setWorkoutsPage(Math.min(totalWorkoutPages - 1, workoutsPage + 1))}
-              disabled={workoutsPage >= totalWorkoutPages - 1}
-            >
-              Next →
-            </button>
-          </div>
+          <Pager page={workoutsPage} total={totalWorkoutPages} onChange={setWorkoutsPage} />
         </section>
       </main>
     );
@@ -1838,114 +1757,95 @@ function App() {
     // Headroom above the tallest bar leaves space for its mileage label.
     const runningWeeklyScaleMax = Math.max(1, ...runningWeeklyBuckets.map((b) => b.miles)) * 1.2;
     const selectedWeek = runningWeeklyBuckets.find((b) => b.key === selectedRunningWeek) ?? null;
-    const runningWeekChangeClass =
-      runningWeekChange.change === null
-        ? "trend-change-neutral"
-        : runningWeekChange.change > 0
-          ? "trend-change-positive"
-          : runningWeekChange.change < 0
-            ? "trend-change-negative"
-            : "trend-change-neutral";
-
     const itemsPerPage = 15;
     const totalRunningPages = Math.max(1, Math.ceil(runningWorkouts.length / itemsPerPage));
     const paginatedRuns = runningWorkouts.slice(runningPage * itemsPerPage, (runningPage + 1) * itemsPerPage);
 
     return (
       <main>
-        <BottomNav view={view} setView={setView} />
+        <SiteHeader view={view} setView={setView} />
         <header className="page-header">
           <h1>Running</h1>
-          <p>Pace, mileage, and trends over time.</p>
+          <p>
+            {runningWorkouts.length} run{runningWorkouts.length === 1 ? "" : "s"} logged
+          </p>
         </header>
-        <section className="section">
-          <button type="button" className="ghost" onClick={() => setView("dashboard")}>
-            Back to Dashboard
-          </button>
 
-          <div className="cardio-kpi-grid" style={{ marginTop: "20px" }}>
-            <div className="kpi-card">
-              <span>Miles This Week</span>
-              <strong>{runningMilesThisWeek.toFixed(1)}</strong>
-              <small className={runningWeekChangeClass}>{runningWeekChange.changeLabel}</small>
-            </div>
-            <div className="kpi-card">
-              <span>Miles This Month</span>
-              <strong>{runningMilesThisMonth.toFixed(1)}</strong>
-            </div>
-            <div className="kpi-card">
-              <span>Avg Pace</span>
-              <strong>{runningAvgPaceThisWeek ?? "--"}</strong>
-            </div>
-            <div className="kpi-card">
-              <span>Longest Run</span>
-              <strong>{runningLongest > 0 ? `${runningLongest.toFixed(1)} mi` : "--"}</strong>
-            </div>
-          </div>
+        <Readout
+          items={[
+            {
+              label: "This week",
+              value: `${runningMilesThisWeek.toFixed(1)} mi`,
+              note: <span className={changeClass(runningWeekChange.change)}>{runningWeekChange.changeLabel}</span>,
+            },
+            { label: "This month", value: `${runningMilesThisMonth.toFixed(1)} mi` },
+            { label: "Average pace this week", value: runningAvgPaceThisWeek ?? "—" },
+            { label: "Longest run", value: runningLongest > 0 ? `${runningLongest.toFixed(1)} mi` : "—" },
+          ]}
+        />
 
-          <div className="cardio-weekly-strip">
-            <div className="cardio-weekly-strip-head">
-              <span>Weekly Mileage</span>
-              <strong>Last {RUNNING_WEEKS_SHOWN} weeks</strong>
-            </div>
-            <div className="weekly-mileage-chart">
+        <div className="split">
+          <section className="panel">
+            <h2>Weekly mileage</h2>
+            <p className="panel-note">Last {RUNNING_WEEKS_SHOWN} weeks. Select a week to see its runs.</p>
+            <div className="weekly-chart">
               {runningWeeklyBuckets.map((week) => {
                 const isSelected = week.key === selectedWeek?.key;
                 return (
                   <button
                     type="button"
                     key={week.key}
-                    className={`weekly-mileage-col${week.isCurrentWeek ? " current" : ""}${isSelected ? " selected" : ""}`}
+                    className={`week-col${week.isCurrentWeek ? " current" : ""}${isSelected ? " selected" : ""}`}
                     onClick={() => setSelectedRunningWeek(isSelected ? null : week.key)}
                     aria-expanded={isSelected}
-                    aria-controls="weekly-mileage-detail"
+                    aria-controls="week-detail"
                     aria-label={`Week of ${formatShortDate(week.weekStart)}${week.isCurrentWeek ? ", in progress" : ""}: ${week.miles.toFixed(1)} miles`}
                   >
-                    <span className="weekly-mileage-plot">
-                      <span className="weekly-mileage-value">{week.miles > 0 ? week.miles.toFixed(1) : "-"}</span>
+                    <span className="week-plot">
+                      <span className="week-value">{week.miles > 0 ? week.miles.toFixed(1) : "0"}</span>
                       <span
-                        className="weekly-mileage-bar"
+                        className="week-bar"
                         style={{ height: `${(week.miles / runningWeeklyScaleMax) * 100}%` }}
                       />
                     </span>
-                    <span className="weekly-mileage-label">{week.label}</span>
+                    <span className="week-label">{week.label}</span>
                   </button>
                 );
               })}
               {runningWeeklyAverage !== null ? (
-                <div className="weekly-mileage-average-layer" aria-hidden="true">
+                <div className="week-average-layer" aria-hidden="true">
                   <div
-                    className="weekly-mileage-average-line"
+                    className="week-average-line"
                     style={{ bottom: `${(runningWeeklyAverage / runningWeeklyScaleMax) * 100}%` }}
                   />
                 </div>
               ) : null}
             </div>
-            <div className="cardio-weekly-strip-legend">
+            <div className="legend">
               {runningWeeklyAverage !== null ? (
                 <span>
-                  <i className="weekly-mileage-average-swatch" /> Avg {runningWeeklyAverage.toFixed(1)} mi/wk
+                  <i className="swatch-average" /> Average {runningWeeklyAverage.toFixed(1)} mi a week
                 </span>
               ) : null}
               <span>
-                <i className="weekly-mileage-current-swatch" /> This week so far
+                <i className="swatch-current" /> This week so far
               </span>
             </div>
 
-            <div id="weekly-mileage-detail" className="weekly-mileage-detail">
+            <div id="week-detail">
               {selectedWeek ? (
-                <>
-                  <div className="weekly-mileage-detail-head">
-                    <strong>
-                      {formatShortDate(selectedWeek.weekStart)} – {formatShortDate(selectedWeek.weekEnd)}
-                    </strong>
+                <div className="week-detail">
+                  <div className="week-detail-head">
+                    <h3>
+                      {formatShortDate(selectedWeek.weekStart)} to {formatShortDate(selectedWeek.weekEnd)}
+                    </h3>
                     <span>
-                      {selectedWeek.miles.toFixed(1)} mi · {selectedWeek.runs.length}{" "}
+                      {selectedWeek.miles.toFixed(1)} mi, {selectedWeek.runs.length}{" "}
                       {selectedWeek.runs.length === 1 ? "run" : "runs"}
                     </span>
                   </div>
                   {selectedWeek.runs.length > 0 ? (
-                    <ul className="weekly-mileage-runs">
+                    <ul className="entries">
                       {selectedWeek.runs.map((run) => {
                         const details = [
                           run.cardio_run_type ? RUN_TYPE_LABELS[run.cardio_run_type] ?? run.cardio_run_type : null,
@@ -1954,66 +1854,80 @@ function App() {
                         ].filter(Boolean);
                         return (
                           <li key={run.id}>
-                            <div>
+                            <div className="entry-main">
                               <strong>{formatWeekdayDate(toDate(run.date))}</strong>
-                              {details.length > 0 ? <span>{details.join(" · ")}</span> : null}
-                              {run.notes ? <span>{run.notes}</span> : null}
+                              <strong>{run.cardio_distance_miles ? `${run.cardio_distance_miles} mi` : "—"}</strong>
                             </div>
-                            <strong>{run.cardio_distance_miles ? `${run.cardio_distance_miles} mi` : "-"}</strong>
+                            {details.length > 0 ? <p>{details.join(", ")}</p> : null}
+                            {run.notes ? <p>{run.notes}</p> : null}
                           </li>
                         );
                       })}
                     </ul>
                   ) : (
-                    <p>No runs logged this week.</p>
+                    <p className="panel-note">No runs logged this week.</p>
                   )}
-                </>
-              ) : (
-                <p>Tap a week to see its runs.</p>
-              )}
+                </div>
+              ) : null}
             </div>
-          </div>
+          </section>
 
-          <div style={{ marginTop: "20px", marginBottom: "10px" }}>
-            <h3 style={{ marginTop: 0 }}>Monthly Mileage</h3>
-            <ResponsiveContainer width="100%" height={260}>
-              <BarChart data={runningMonthlyBuckets} margin={{ top: 5, right: 20, left: 0, bottom: 5 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#333338" />
-                <XAxis dataKey="label" stroke="#9fb0c9" fontSize={12} />
-                <YAxis stroke="#9fb0c9" fontSize={12} domain={[0, Math.ceil(runningMaxMonthlyMiles * 1.1)]} />
+          <section className="panel">
+            <h2>Monthly mileage</h2>
+            <p className="panel-note">Last 6 months.</p>
+            <ResponsiveContainer width="100%" height={240}>
+              <BarChart data={runningMonthlyBuckets} margin={{ top: 8, right: 8, left: -24, bottom: 0 }}>
+                <CartesianGrid stroke={CHART.grid} vertical={false} />
+                <XAxis
+                  dataKey="label"
+                  tick={CHART.tick}
+                  tickFormatter={(value: string) => value.slice(0, 3)}
+                  stroke={CHART.grid}
+                  tickLine={false}
+                  tickMargin={8}
+                />
+                <YAxis
+                  tick={CHART.tick}
+                  axisLine={false}
+                  tickLine={false}
+                  domain={[0, Math.ceil(runningMaxMonthlyMiles * 1.1)]}
+                />
                 <Tooltip
-                  contentStyle={{ background: "#18181b", border: "1px solid #333338", borderRadius: 8 }}
+                  {...CHART.tooltip}
+                  cursor={{ fill: CHART.grid }}
                   formatter={(value) => [`${Number(value)} mi`, "Miles"]}
                 />
-                <Bar dataKey="miles" fill="#fb923c" radius={[4, 4, 0, 0]} maxBarSize={56} />
+                <Bar dataKey="miles" fill={CHART.cardio} radius={[3, 3, 0, 0]} maxBarSize={44} />
               </BarChart>
             </ResponsiveContainer>
-          </div>
+          </section>
+        </div>
 
-          <h3>All Runs</h3>
-          <div className="table-wrap">
-            <table className="data-table">
+        <section className="panel">
+          <h2>All runs</h2>
+          <div className="table-scroll">
+            <table className="table table-wide">
               <thead>
                 <tr>
-                  <th>Name</th>
                   <th>Date</th>
-                  <th>Distance</th>
-                  <th>Duration</th>
-                  <th>Pace</th>
-                  <th>Run Type</th>
+                  <th>Name</th>
+                  <th className="num">Distance</th>
+                  <th className="num">Duration</th>
+                  <th className="num">Pace</th>
+                  <th>Type</th>
                   <th>Notes</th>
                 </tr>
               </thead>
               <tbody>
                 {paginatedRuns.map((entry) => (
                   <tr key={entry.id}>
+                    <td className="nowrap">{entry.date}</td>
                     <td>{entry.name}</td>
-                    <td>{entry.date}</td>
-                    <td>{entry.cardio_distance_miles ?? "-"} mi</td>
-                    <td>{entry.cardio_duration_minutes ?? "-"} min</td>
-                    <td>{formatPace(entry.cardio_distance_miles, entry.cardio_duration_minutes) ?? "-"}</td>
-                    <td>{entry.cardio_run_type ? RUN_TYPE_LABELS[entry.cardio_run_type] ?? entry.cardio_run_type : "-"}</td>
-                    <td>{entry.notes ?? "-"}</td>
+                    <td className="num">{entry.cardio_distance_miles ? `${entry.cardio_distance_miles} mi` : "—"}</td>
+                    <td className="num">{entry.cardio_duration_minutes ? `${entry.cardio_duration_minutes} min` : "—"}</td>
+                    <td className="num">{formatPace(entry.cardio_distance_miles, entry.cardio_duration_minutes) ?? "—"}</td>
+                    <td>{entry.cardio_run_type ? RUN_TYPE_LABELS[entry.cardio_run_type] ?? entry.cardio_run_type : "—"}</td>
+                    <td>{entry.notes ?? "—"}</td>
                   </tr>
                 ))}
                 {paginatedRuns.length === 0 ? (
@@ -2024,326 +1938,217 @@ function App() {
               </tbody>
             </table>
           </div>
-
-          <div style={{ marginTop: "20px", display: "flex", gap: "10px", justifyContent: "center", alignItems: "center" }}>
-            <button
-              type="button"
-              className="ghost"
-              onClick={() => setRunningPage(Math.max(0, runningPage - 1))}
-              disabled={runningPage === 0}
-            >
-              ← Previous
-            </button>
-            <span style={{ margin: "0 10px", fontSize: "0.9rem" }}>
-              Page {runningPage + 1} of {totalRunningPages}
-            </span>
-            <button
-              type="button"
-              className="ghost"
-              onClick={() => setRunningPage(Math.min(totalRunningPages - 1, runningPage + 1))}
-              disabled={runningPage >= totalRunningPages - 1}
-            >
-              Next →
-            </button>
-          </div>
+          <Pager page={runningPage} total={totalRunningPages} onChange={setRunningPage} />
         </section>
       </main>
     );
   }
 
+  const weekDayInfo = buildWorkoutDayInfo(workouts);
+  const weekDays = Array.from(
+    { length: 7 },
+    (_, i) => new Date(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate() + i),
+  );
+  const workoutPace = formatPace(
+    Number(workoutForm.cardio_distance_miles) || null,
+    Number(workoutForm.cardio_duration_minutes) || null,
+  );
+  const loggingLift = workoutForm.log_type === "lift" || workoutForm.log_type === "both";
+  const loggingCardio = workoutForm.log_type === "cardio" || workoutForm.log_type === "both";
+
   return (
     <main>
-      <BottomNav view={view} setView={setView} />
-      <header className="page-header">
-        <h1>Fitness Tracker</h1>
-        <p>Track your weight and workouts with a cleaner daily flow.</p>
-      </header>
+      <SiteHeader view={view} setView={setView} />
+      <h1 className="visually-hidden">Home</h1>
 
-      <section className="summary-grid">
-        <article className="summary-card">
-          <span>Latest Weight</span>
-          <strong>{latestWeight !== null ? `${latestWeight} lbs` : "--"}</strong>
-        </article>
-        <article className="summary-card">
-          <span>Avg Weight This Week</span>
-          <strong>{avgWeightThisWeek !== null ? `${avgWeightThisWeek.toFixed(1)} lbs` : "--"}</strong>
-        </article>
-        <article className="summary-card">
-          <span>Workouts This Week</span>
-          <strong>{workoutsThisWeek}</strong>
-        </article>
-        <article className="summary-card">
-          <span>Last Split</span>
-          <strong>{latestWorkoutSplit ?? "--"}</strong>
-        </article>
-      </section>
-
-      <div className="layout">
-        <section className="section">
-          <h2>Weight Tracker</h2>
-          <button type="button" className="ghost" onClick={() => setView("all_weights")}>
-            View All Weights Table
-          </button>
-          <form onSubmit={onWeightSubmit} ref={weightFormRef}>
-            <label>Name</label>
-            <input value={weightForm.name} onChange={(e) => setWeightForm({ ...weightForm, name: e.target.value })} required />
-            <label>Date (mm-dd-yyyy)</label>
-            <input value={weightForm.date} onChange={(e) => setWeightForm({ ...weightForm, date: e.target.value })} required />
-            <label>Weight (lbs)</label>
-            <input type="number" step="0.1" value={weightForm.weight} onChange={(e) => setWeightForm({ ...weightForm, weight: e.target.value })} required />
-            <button type="submit">{editingWeightId !== null ? "Update Weight" : "Add Weight"}</button>
-            {editingWeightId !== null ? (
-              <button type="button" className="ghost" onClick={cancelEditWeight}>
-                Cancel Edit
-              </button>
-            ) : null}
-          </form>
-          {weightError ? <p className="error-text">{weightError}</p> : null}
-          {weightSuccess ? <p className="success-text">{weightSuccess}</p> : null}
-
-          <h3 className="recent-heading">
-            <button
-              type="button"
-              className="recent-toggle"
-              onClick={() => setShowRecentWeights((v) => !v)}
-              aria-expanded={showRecentWeights}
-            >
-              <span>Recent Weight Entries</span>
-              <span className="month-accordion-chevron" aria-hidden="true">{showRecentWeights ? "−" : "+"}</span>
-            </button>
-          </h3>
-          {showRecentWeights
-            ? recentWeights.map((entry) => (
-                <div className="entry" key={entry.id}>
-                  <div className="entry-top">
-                    <strong>{entry.name}</strong>
-                    <span>{entry.date}</span>
-                  </div>
-                  <p>{entry.weight} lbs</p>
-                  {confirmDeleteWeightId === entry.id ? (
-                    <div className="confirm-delete">
-                      <span>Delete this entry?</span>
-                      <button
-                        type="button"
-                        className="danger"
-                        onClick={() => {
-                          void deleteWeight(entry.id);
-                        }}
-                      >
-                        Confirm
-                      </button>
-                      <button type="button" className="ghost" onClick={() => setConfirmDeleteWeightId(null)}>
-                        Cancel
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="entry-actions">
-                      <button type="button" className="ghost" onClick={() => editWeight(entry)}>
-                        Edit
-                      </button>
-                      <button type="button" className="danger" onClick={() => setConfirmDeleteWeightId(entry.id)}>
-                        Delete
-                      </button>
-                    </div>
-                  )}
-                </div>
-              ))
-            : null}
+      <div className="today">
+        <section aria-labelledby="today-weight">
+          <h2 id="today-weight">Latest weight</h2>
+          <p className="today-weight">
+            {latestWeight !== null ? latestWeight.toFixed(1) : "—"}
+            {latestWeight !== null ? <span> lbs</span> : null}
+          </p>
+          <p className="today-note">
+            {avgWeightThisWeek !== null
+              ? `Averaging ${avgWeightThisWeek.toFixed(1)} lbs this week`
+              : "No weight logged this week"}
+          </p>
         </section>
 
-        <section className="section">
-          <h2>Workout Tracker</h2>
-          <button type="button" className="ghost" onClick={() => setView("all_workouts")}>
-            View All Workouts Table
-          </button>
-          <section className="workout-insights" aria-label="Workout consistency summary">
-            <button
-              type="button"
-              className="workout-insights-header workout-insights-toggle"
-              onClick={() => setShowConsistencyInsights((v) => !v)}
-              aria-expanded={showConsistencyInsights}
-            >
-              <div>
-                <span className="insights-kicker">Workout Consistency</span>
-                <h3 style={{ margin: "6px 0 0" }}>{formatMonthLabel(now)}</h3>
-              </div>
-              <div className="workout-insight-chip-group">
-                <div className="workout-insight-chip">
-                  <span>This week</span>
-                  <strong>{workoutsThisWeek}</strong>
-                </div>
-                <span className="month-accordion-chevron">{showConsistencyInsights ? "−" : "+"}</span>
-              </div>
+        <section aria-labelledby="today-week">
+          <div className="today-week-head">
+            <h2 id="today-week">This week</h2>
+            <p className="today-note">
+              {workoutsThisWeek} workout{workoutsThisWeek === 1 ? "" : "s"}
+              {latestWorkoutSplit ? `, last split ${formatLabel(latestWorkoutSplit).toLowerCase()}` : ""}
+            </p>
+          </div>
+          <ol className="week-strip">
+            {weekDays.map((day) => {
+              const status = describeDay(weekDayInfo.get(toDateKey(day)));
+              const isToday = day.toDateString() === now.toDateString();
+              return (
+                <li key={day.getDay()} aria-label={`${formatWeekdayDate(day)}: ${status.label}`}>
+                  <span className="week-strip-name" aria-hidden="true">
+                    {new Intl.DateTimeFormat("en-US", { weekday: "short" }).format(day)}
+                  </span>
+                  <span className={`day ${status.className}${isToday ? " day-today" : ""}`} aria-hidden="true">
+                    <span>{day.getDate()}</span>
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
+          {renderDayLegend()}
+        </section>
+      </div>
+
+      <div className="home-grid">
+        <section className="panel home-weight">
+          <div className="panel-head">
+            <h2>{editingWeightId !== null ? "Edit weight" : "Log weight"}</h2>
+            <button type="button" className="button-text" onClick={() => setView("all_weights")}>
+              All entries
             </button>
-
-            {showConsistencyInsights ? (
-              <>
-                <div className="workout-stats-grid">
-                  <article className="workout-stat-card">
-                    <span>Workouts This Week</span>
-                    <strong>{workoutsThisWeek}</strong>
-                  </article>
-                  <article className="workout-stat-card">
-                    <span>Workouts This Month</span>
-                    <strong>{workoutsThisMonth}</strong>
-                  </article>
-                  <article className="workout-stat-card">
-                    <span>Current Streak</span>
-                    <strong>{workoutStreaks.currentStreak} days</strong>
-                  </article>
-                  <article className="workout-stat-card">
-                    <span>Longest Streak</span>
-                    <strong>{workoutStreaks.longestStreak} days</strong>
-                  </article>
-                </div>
-
-                {renderMonthCalendar(
-                  now,
-                  workouts.filter((workout) => {
-                    const workoutDate = toDate(workout.date);
-                    return workoutDate >= currentMonthStart && workoutDate <= currentMonthEnd;
-                  }),
-                )}
-              </>
-            ) : null}
-          </section>
-
-          <section className="workout-insights" aria-label="Running summary">
-            <button
-              type="button"
-              className="workout-insights-header workout-insights-toggle"
-              onClick={() => setShowRunningInsights((v) => !v)}
-              aria-expanded={showRunningInsights}
-            >
-              <div>
-                <span className="insights-kicker">Running</span>
-                <h3 style={{ margin: "6px 0 0" }}>This Week</h3>
-              </div>
-              <div className="workout-insight-chip-group">
-                <div className="workout-insight-chip">
-                  <span>This week</span>
-                  <strong>{runningMilesThisWeek.toFixed(1)} mi</strong>
-                </div>
-                <span className="month-accordion-chevron">{showRunningInsights ? "−" : "+"}</span>
-              </div>
-            </button>
-
-            {showRunningInsights ? (
-              <>
-                <div className="cardio-kpi-grid">
-                  <div className="kpi-card">
-                    <span>Miles This Week</span>
-                    <strong>{runningMilesThisWeek.toFixed(1)}</strong>
-                  </div>
-                  <div className="kpi-card">
-                    <span>Miles This Month</span>
-                    <strong>{runningMilesThisMonth.toFixed(1)}</strong>
-                  </div>
-                  <div className="kpi-card">
-                    <span>Longest Run</span>
-                    <strong>{runningLongest > 0 ? `${runningLongest.toFixed(1)} mi` : "--"}</strong>
-                  </div>
-                </div>
-
-                <div className="cardio-weekly-strip">
-                  <div className="cardio-weekly-strip-head">
-                    <span>Daily Mileage</span>
-                    <strong>{formatMonthLabel(now)}, this week</strong>
-                  </div>
-                  <div className="cardio-weekly-bars">
-                    {runningWeekDays.map((day) => (
-                      <div className="cardio-day" key={day.label}>
-                        <span className="cardio-day-label">{day.label}</span>
-                        <div className="cardio-day-bar-track">
-                          <div
-                            className="cardio-day-bar-fill"
-                            style={{ height: `${(day.miles / runningMaxDayMiles) * 100}%` }}
-                          />
-                        </div>
-                        <span className="cardio-day-meta">{day.miles > 0 ? day.miles.toFixed(1) : "-"}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </>
-            ) : null}
-          </section>
-
-          <form onSubmit={onWorkoutSubmit} ref={workoutFormRef}>
-            <label>Name</label>
-            <input value={workoutForm.name} onChange={(e) => setWorkoutForm({ ...workoutForm, name: e.target.value })} required />
-            <label>Date (mm-dd-yyyy)</label>
-            <input value={workoutForm.date} onChange={(e) => setWorkoutForm({ ...workoutForm, date: e.target.value })} required />
-
-            <label>What did you log today?</label>
-            <div className="log-type-row">
-              {([
-                ["lift", "Lift"],
-                ["cardio", "Cardio"],
-                ["both", "Both"],
-                ["rest", "Rest"],
-              ] as const).map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  className={`log-type-button${workoutForm.log_type === key ? " active" : ""}`}
-                  onClick={() => setWorkoutForm({ ...workoutForm, log_type: key })}
-                >
-                  {label}
+          </div>
+          <form onSubmit={onWeightSubmit} ref={weightFormRef}>
+            <Field id="weight-name" label="Name">
+              <input id="weight-name" value={weightForm.name} onChange={(e) => setWeightForm({ ...weightForm, name: e.target.value })} required />
+            </Field>
+            <Field id="weight-date" label="Date (mm-dd-yyyy)">
+              <input id="weight-date" value={weightForm.date} onChange={(e) => setWeightForm({ ...weightForm, date: e.target.value })} required />
+            </Field>
+            <Field id="weight-value" label="Weight (lbs)" wide>
+              <input id="weight-value" type="number" inputMode="decimal" step="0.1" value={weightForm.weight} onChange={(e) => setWeightForm({ ...weightForm, weight: e.target.value })} required />
+            </Field>
+            <div className="form-actions">
+              <button type="submit" className="button-primary">
+                {editingWeightId !== null ? "Update weight" : "Add weight"}
+              </button>
+              {editingWeightId !== null ? (
+                <button type="button" className="button-quiet" onClick={cancelEditWeight}>
+                  Cancel
                 </button>
-              ))}
+              ) : null}
             </div>
+          </form>
+          {weightError ? <p className="message message-error" role="alert">{weightError}</p> : null}
+          {weightSuccess ? <p className="message message-success" role="status">{weightSuccess}</p> : null}
 
-            {workoutForm.log_type === "lift" || workoutForm.log_type === "both" ? (
+          <Disclosure
+            title="Recent weight entries"
+            open={showRecentWeights}
+            onToggle={() => setShowRecentWeights((v) => !v)}
+          >
+            <ul className="entries">
+              {recentWeights.map((entry) => (
+                <li key={entry.id}>
+                  <div className="entry-main">
+                    <strong>{entry.weight.toFixed(1)} lbs</strong>
+                    <span>{entry.date}</span>
+                  </div>
+                  <div className="entry-foot">
+                    <p>{entry.name}</p>
+                    <RowActions
+                      confirming={confirmDeleteWeightId === entry.id}
+                      onEdit={() => editWeight(entry)}
+                      onAskDelete={() => setConfirmDeleteWeightId(entry.id)}
+                      onConfirmDelete={() => void deleteWeight(entry.id)}
+                      onCancelDelete={() => setConfirmDeleteWeightId(null)}
+                    />
+                  </div>
+                </li>
+              ))}
+              {recentWeights.length === 0 ? <li>No weights logged yet.</li> : null}
+            </ul>
+          </Disclosure>
+        </section>
+
+        <section className="panel home-workout">
+          <div className="panel-head">
+            <h2>{editingWorkoutId !== null ? "Edit workout" : "Log workout"}</h2>
+            <button type="button" className="button-text" onClick={() => setView("all_workouts")}>
+              All entries
+            </button>
+          </div>
+          <form onSubmit={onWorkoutSubmit} ref={workoutFormRef}>
+            <Field id="workout-name" label="Name">
+              <input id="workout-name" value={workoutForm.name} onChange={(e) => setWorkoutForm({ ...workoutForm, name: e.target.value })} required />
+            </Field>
+            <Field id="workout-date" label="Date (mm-dd-yyyy)">
+              <input id="workout-date" value={workoutForm.date} onChange={(e) => setWorkoutForm({ ...workoutForm, date: e.target.value })} required />
+            </Field>
+
+            <fieldset className="field field-wide">
+              <legend>What did you log today?</legend>
+              <div className="segmented">
+                {([
+                  ["lift", "Lift"],
+                  ["cardio", "Cardio"],
+                  ["both", "Both"],
+                  ["rest", "Rest"],
+                ] as const).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    aria-pressed={workoutForm.log_type === key}
+                    onClick={() => setWorkoutForm({ ...workoutForm, log_type: key })}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+
+            {loggingLift ? (
               <>
-                <label>Lift Split</label>
-                <select value={workoutForm.lift_split} onChange={(e) => setWorkoutForm({ ...workoutForm, lift_split: e.target.value })}>
-                  <option value="push">Push</option>
-                  <option value="pull">Pull</option>
-                  <option value="legs">Legs</option>
-                  <option value="shoulders">Shoulders</option>
-                  <option value="arms">Arms</option>
-                  <option value="full_body">Full Body</option>
-                  <option value="other">Other</option>
-                </select>
-                <label>Secondary Muscle Group</label>
-                <select value={workoutForm.secondary_muscle_group ?? ""} onChange={(e) => setWorkoutForm({ ...workoutForm, secondary_muscle_group: e.target.value })}>
-                  <option value="">None</option>
-                  <option value="push">Push</option>
-                  <option value="pull">Pull</option>
-                  <option value="legs">Legs</option>
-                  <option value="shoulders">Shoulders</option>
-                  <option value="arms">Arms</option>
-                  <option value="full_body">Full Body</option>
-                  <option value="other">Other</option>
-                  <option value="biceps">Biceps</option>
-                  <option value="triceps">Triceps</option>
-                  <option value="core">Core</option>
-                </select>
+                <Field id="workout-split" label="Lift split">
+                  <select id="workout-split" value={workoutForm.lift_split} onChange={(e) => setWorkoutForm({ ...workoutForm, lift_split: e.target.value })}>
+                    <option value="push">Push</option>
+                    <option value="pull">Pull</option>
+                    <option value="legs">Legs</option>
+                    <option value="shoulders">Shoulders</option>
+                    <option value="arms">Arms</option>
+                    <option value="full_body">Full body</option>
+                    <option value="other">Other</option>
+                  </select>
+                </Field>
+                <Field id="workout-secondary" label="Secondary muscle group">
+                  <select id="workout-secondary" value={workoutForm.secondary_muscle_group ?? ""} onChange={(e) => setWorkoutForm({ ...workoutForm, secondary_muscle_group: e.target.value })}>
+                    <option value="">None</option>
+                    <option value="push">Push</option>
+                    <option value="pull">Pull</option>
+                    <option value="legs">Legs</option>
+                    <option value="shoulders">Shoulders</option>
+                    <option value="arms">Arms</option>
+                    <option value="full_body">Full body</option>
+                    <option value="other">Other</option>
+                    <option value="biceps">Biceps</option>
+                    <option value="triceps">Triceps</option>
+                    <option value="core">Core</option>
+                  </select>
+                </Field>
               </>
             ) : null}
 
-            {workoutForm.log_type === "cardio" || workoutForm.log_type === "both" ? (
+            {loggingCardio ? (
               <>
-                <label>Cardio Type</label>
-                <select value={workoutForm.cardio_type} onChange={(e) => setWorkoutForm({ ...workoutForm, cardio_type: e.target.value })}>
-                  <option value="">Select</option>
-                  <option value="running">Running</option>
-                  <option value="walking">Walking</option>
-                  <option value="biking">Biking</option>
-                  <option value="swimming">Swimming</option>
-                  <option value="sports">Sports</option>
-                  <option value="stair_master">Stair Master</option>
-                  <option value="other">Other</option>
-                </select>
-                <label>Cardio Distance (miles)</label>
-                <input type="number" step="0.1" value={workoutForm.cardio_distance_miles} onChange={(e) => setWorkoutForm({ ...workoutForm, cardio_distance_miles: e.target.value })} />
-                <label>Cardio Duration (minutes)</label>
-                <input type="number" value={workoutForm.cardio_duration_minutes} onChange={(e) => setWorkoutForm({ ...workoutForm, cardio_duration_minutes: e.target.value })} />
+                <Field id="cardio-type" label="Cardio type" wide={workoutForm.cardio_type !== "running"}>
+                  <select id="cardio-type" value={workoutForm.cardio_type} onChange={(e) => setWorkoutForm({ ...workoutForm, cardio_type: e.target.value })}>
+                    <option value="">Select</option>
+                    <option value="running">Running</option>
+                    <option value="walking">Walking</option>
+                    <option value="biking">Biking</option>
+                    <option value="swimming">Swimming</option>
+                    <option value="sports">Sports</option>
+                    <option value="stair_master">Stair master</option>
+                    <option value="other">Other</option>
+                  </select>
+                </Field>
                 {workoutForm.cardio_type === "running" ? (
-                  <>
-                    <label>Run Type</label>
+                  <Field id="run-type" label="Run type">
                     <select
+                      id="run-type"
                       value={workoutForm.cardio_run_type}
                       onChange={(e) => setWorkoutForm({ ...workoutForm, cardio_run_type: e.target.value })}
                     >
@@ -2355,130 +2160,144 @@ function App() {
                       <option value="race">Race</option>
                       <option value="other">Other</option>
                     </select>
-                    {formatPace(Number(workoutForm.cardio_distance_miles) || null, Number(workoutForm.cardio_duration_minutes) || null) ? (
-                      <p className="form-hint">
-                        Pace: {formatPace(Number(workoutForm.cardio_distance_miles) || null, Number(workoutForm.cardio_duration_minutes) || null)}
-                      </p>
-                    ) : null}
-                  </>
+                  </Field>
+                ) : null}
+                <Field id="cardio-distance" label="Distance (miles)">
+                  <input id="cardio-distance" type="number" inputMode="decimal" step="0.1" value={workoutForm.cardio_distance_miles} onChange={(e) => setWorkoutForm({ ...workoutForm, cardio_distance_miles: e.target.value })} />
+                </Field>
+                <Field id="cardio-duration" label="Duration (minutes)">
+                  <input id="cardio-duration" type="number" inputMode="numeric" value={workoutForm.cardio_duration_minutes} onChange={(e) => setWorkoutForm({ ...workoutForm, cardio_duration_minutes: e.target.value })} />
+                </Field>
+                {workoutForm.cardio_type === "running" && workoutPace ? (
+                  <p className="field-wide form-hint">Pace: {workoutPace}</p>
                 ) : null}
               </>
             ) : null}
 
-            <label>Notes (optional)</label>
-            <textarea
-              placeholder="How did it feel? Weather, shoes, anything worth remembering."
-              value={workoutForm.notes}
-              onChange={(e) => setWorkoutForm({ ...workoutForm, notes: e.target.value })}
-            />
+            <Field id="workout-notes" label="Notes (optional)" wide>
+              <textarea
+                id="workout-notes"
+                placeholder="How did it feel? Weather, shoes, anything worth remembering."
+                value={workoutForm.notes}
+                onChange={(e) => setWorkoutForm({ ...workoutForm, notes: e.target.value })}
+              />
+            </Field>
 
-            {workoutForm.log_type === "lift" || workoutForm.log_type === "both" ? (
-              <>
-                <label>Exercises (optional)</label>
+            {loggingLift ? (
+              <fieldset className="field field-wide">
+                <legend>Exercises (optional)</legend>
                 {draftExercises.length > 0 ? (
-                  <ul className="exercise-draft-list">
+                  <ul className="entries draft-exercises">
                     {draftExercises.map((ex, i) => (
                       <li key={i}>
                         <span>
-                          {ex.name} — {ex.sets} sets × {ex.reps} reps
+                          {ex.name}, {ex.sets} sets × {ex.reps} reps
                           {ex.weight ? ` @ ${ex.weight} lb` : ""}
                         </span>
-                        <button type="button" className="ghost" onClick={() => removeDraftExercise(i)}>
-                          ✕
+                        <button
+                          type="button"
+                          className="button-text button-text-danger"
+                          aria-label={`Remove ${ex.name}`}
+                          onClick={() => removeDraftExercise(i)}
+                        >
+                          Remove
                         </button>
                       </li>
                     ))}
                   </ul>
                 ) : null}
-                <button type="button" className="ghost" onClick={() => setShowExerciseFields((v) => !v)}>
-                  {showExerciseFields ? "− Hide exercise fields" : "+ Log exercises"}
-                </button>
                 {showExerciseFields ? (
-                  <>
-                    <label>Exercise Name</label>
-                    <input
-                      placeholder="e.g. Bench Press"
-                      value={exerciseInput.name}
-                      onChange={(e) => setExerciseInput({ ...exerciseInput, name: e.target.value })}
-                    />
-                    <label>Sets</label>
-                    <input
-                      type="number"
-                      min="1"
-                      value={exerciseInput.sets}
-                      onChange={(e) => setExerciseInput({ ...exerciseInput, sets: e.target.value })}
-                    />
-                    <label>Reps</label>
-                    <input
-                      type="number"
-                      min="1"
-                      value={exerciseInput.reps}
-                      onChange={(e) => setExerciseInput({ ...exerciseInput, reps: e.target.value })}
-                    />
-                    <label>Weight (lb, optional)</label>
-                    <input
-                      type="number"
-                      step="0.5"
-                      min="0"
-                      placeholder="Optional"
-                      value={exerciseInput.weight}
-                      onChange={(e) => setExerciseInput({ ...exerciseInput, weight: e.target.value })}
-                    />
-                    <button type="button" className="ghost" onClick={addDraftExercise}>
-                      + Add exercise
-                    </button>
-                  </>
+                  <div className="exercise-fields">
+                    <Field id="exercise-name" label="Exercise name" wide>
+                      <input
+                        id="exercise-name"
+                        placeholder="e.g. Bench press"
+                        value={exerciseInput.name}
+                        onChange={(e) => setExerciseInput({ ...exerciseInput, name: e.target.value })}
+                      />
+                    </Field>
+                    <Field id="exercise-sets" label="Sets">
+                      <input
+                        id="exercise-sets"
+                        type="number"
+                        min="1"
+                        value={exerciseInput.sets}
+                        onChange={(e) => setExerciseInput({ ...exerciseInput, sets: e.target.value })}
+                      />
+                    </Field>
+                    <Field id="exercise-reps" label="Reps">
+                      <input
+                        id="exercise-reps"
+                        type="number"
+                        min="1"
+                        value={exerciseInput.reps}
+                        onChange={(e) => setExerciseInput({ ...exerciseInput, reps: e.target.value })}
+                      />
+                    </Field>
+                    <Field id="exercise-weight" label="Weight (lb)">
+                      <input
+                        id="exercise-weight"
+                        type="number"
+                        step="0.5"
+                        min="0"
+                        placeholder="Optional"
+                        value={exerciseInput.weight}
+                        onChange={(e) => setExerciseInput({ ...exerciseInput, weight: e.target.value })}
+                      />
+                    </Field>
+                  </div>
                 ) : null}
-              </>
+                <div className="form-actions">
+                  {showExerciseFields ? (
+                    <button type="button" className="button-quiet" onClick={addDraftExercise}>
+                      Add exercise
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    className={showExerciseFields ? "button-text" : "button-quiet"}
+                    onClick={() => setShowExerciseFields((v) => !v)}
+                  >
+                    {showExerciseFields ? "Hide exercise fields" : "Log exercises"}
+                  </button>
+                </div>
+              </fieldset>
             ) : null}
 
-            <button type="submit">{editingWorkoutId !== null ? "Update Workout" : "Add Workout"}</button>
-            {editingWorkoutId !== null ? (
-              <button type="button" className="ghost" onClick={cancelEditWorkout}>
-                Cancel Edit
+            <div className="form-actions">
+              <button type="submit" className="button-primary">
+                {editingWorkoutId !== null ? "Update workout" : "Add workout"}
               </button>
-            ) : null}
+              {editingWorkoutId !== null ? (
+                <button type="button" className="button-quiet" onClick={cancelEditWorkout}>
+                  Cancel
+                </button>
+              ) : null}
+            </div>
           </form>
-          {workoutError ? <p className="error-text">{workoutError}</p> : null}
-          {workoutSuccess ? <p className="success-text">{workoutSuccess}</p> : null}
+          {workoutError ? <p className="message message-error" role="alert">{workoutError}</p> : null}
+          {workoutSuccess ? <p className="message message-success" role="status">{workoutSuccess}</p> : null}
 
-          <h3 className="recent-heading">
-            <button
-              type="button"
-              className="recent-toggle"
-              onClick={() => setShowRecentWorkouts((v) => !v)}
-              aria-expanded={showRecentWorkouts}
-            >
-              <span>Recent Workouts</span>
-              <span className="month-accordion-chevron" aria-hidden="true">{showRecentWorkouts ? "−" : "+"}</span>
-            </button>
-          </h3>
-          {showRecentWorkouts
-            ? recentWorkouts.map((workout) => (
-                <div className="entry" key={workout.id}>
-                  <div className="entry-top">
-                    <strong>{workout.name}</strong>
+          <Disclosure
+            title="Recent workouts"
+            open={showRecentWorkouts}
+            onToggle={() => setShowRecentWorkouts((v) => !v)}
+          >
+            <ul className="entries">
+              {recentWorkouts.map((workout) => (
+                <li key={workout.id}>
+                  <div className="entry-main">
+                    <strong>
+                      {/* A cardio-only day is stored with a "rest" lift split. */}
+                      {workout.lift_split === "rest" && workout.cardio_done ? "Cardio" : formatLabel(workout.lift_split)}
+                      {workout.secondary_muscle_group ? ` and ${formatLabel(workout.secondary_muscle_group).toLowerCase()}` : ""}
+                    </strong>
                     <span>{workout.date}</span>
                   </div>
-                  <p>
-                    {workout.lift_split}
-                    {workout.secondary_muscle_group ? ` / ${workout.secondary_muscle_group}` : ""}
-                  </p>
-                  {workout.cardio_done ? (
-                    <p className="entry-meta">
-                      {workout.cardio_type ?? "cardio"}
-                      {workout.cardio_distance_miles ? ` · ${workout.cardio_distance_miles} mi` : ""}
-                      {workout.cardio_duration_minutes ? ` · ${workout.cardio_duration_minutes} min` : ""}
-                      {isRun(workout) ? (() => {
-                        const pace = formatPace(workout.cardio_distance_miles, workout.cardio_duration_minutes);
-                        return pace ? ` · ${pace}` : "";
-                      })() : ""}
-                      {workout.cardio_run_type ? ` · ${RUN_TYPE_LABELS[workout.cardio_run_type] ?? workout.cardio_run_type}` : ""}
-                    </p>
-                  ) : null}
-                  {workout.notes ? <p className="entry-notes">{workout.notes}</p> : null}
+                  {workout.cardio_done ? <p>{describeCardio(workout)}</p> : null}
+                  {workout.notes ? <p>{workout.notes}</p> : null}
                   {workout.exercises.length > 0 ? (
-                    <details className="exercise-summary">
+                    <details className="exercises">
                       <summary>{workout.exercises.length} exercise{workout.exercises.length > 1 ? "s" : ""}</summary>
                       <ul>
                         {workout.exercises.map((exercise) => (
@@ -2487,35 +2306,73 @@ function App() {
                       </ul>
                     </details>
                   ) : null}
-                  {confirmDeleteWorkoutId === workout.id ? (
-                    <div className="confirm-delete">
-                      <span>Delete this entry?</span>
-                      <button
-                        type="button"
-                        className="danger"
-                        onClick={() => {
-                          void deleteWorkout(workout.id);
-                        }}
-                      >
-                        Confirm
-                      </button>
-                      <button type="button" className="ghost" onClick={() => setConfirmDeleteWorkoutId(null)}>
-                        Cancel
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="entry-actions">
-                      <button type="button" className="ghost" onClick={() => editWorkout(workout)}>
-                        Edit
-                      </button>
-                      <button type="button" className="danger" onClick={() => setConfirmDeleteWorkoutId(workout.id)}>
-                        Delete
-                      </button>
-                    </div>
-                  )}
+                  <div className="entry-foot">
+                    <p>{workout.name}</p>
+                    <RowActions
+                      confirming={confirmDeleteWorkoutId === workout.id}
+                      onEdit={() => editWorkout(workout)}
+                      onAskDelete={() => setConfirmDeleteWorkoutId(workout.id)}
+                      onConfirmDelete={() => void deleteWorkout(workout.id)}
+                      onCancelDelete={() => setConfirmDeleteWorkoutId(null)}
+                    />
+                  </div>
+                </li>
+              ))}
+              {recentWorkouts.length === 0 ? <li>No workouts logged yet.</li> : null}
+            </ul>
+          </Disclosure>
+        </section>
+
+        <section className="panel home-progress">
+          <h2>Progress</h2>
+          <Disclosure
+            title="Consistency"
+            meta={`${workoutsThisMonth} this month`}
+            open={showConsistencyInsights}
+            onToggle={() => setShowConsistencyInsights((v) => !v)}
+          >
+            <Readout
+              items={[
+                { label: "This week", value: workoutsThisWeek },
+                { label: "This month", value: workoutsThisMonth },
+                { label: "Current streak", value: `${workoutStreaks.currentStreak} day${workoutStreaks.currentStreak === 1 ? "" : "s"}` },
+                { label: "Longest streak", value: `${workoutStreaks.longestStreak} day${workoutStreaks.longestStreak === 1 ? "" : "s"}` },
+              ]}
+            />
+            {renderMonthCalendar(
+              now,
+              workouts.filter((workout) => {
+                const workoutDate = toDate(workout.date);
+                return workoutDate >= currentMonthStart && workoutDate <= currentMonthEnd;
+              }),
+            )}
+          </Disclosure>
+
+          <Disclosure
+            title="Running"
+            meta={`${runningMilesThisWeek.toFixed(1)} mi this week`}
+            open={showRunningInsights}
+            onToggle={() => setShowRunningInsights((v) => !v)}
+          >
+            <Readout
+              items={[
+                { label: "This week", value: `${runningMilesThisWeek.toFixed(1)} mi` },
+                { label: "This month", value: `${runningMilesThisMonth.toFixed(1)} mi` },
+                { label: "Longest run", value: runningLongest > 0 ? `${runningLongest.toFixed(1)} mi` : "—" },
+              ]}
+            />
+            <div className="daily-bars">
+              {runningWeekDays.map((day) => (
+                <div key={day.label}>
+                  <span className="daily-value">{day.miles > 0 ? day.miles.toFixed(1) : ""}</span>
+                  <span className="daily-plot">
+                    <span style={{ height: `${(day.miles / runningMaxDayMiles) * 100}%` }} />
+                  </span>
+                  <span className="daily-label">{day.label}</span>
                 </div>
-              ))
-            : null}
+              ))}
+            </div>
+          </Disclosure>
         </section>
       </div>
     </main>
