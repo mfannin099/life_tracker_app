@@ -4,7 +4,7 @@
     {
       "name": "api",
       "runtimeExecutable": "uv",
-      "runtimeArgs": ["run", "uvicorn", "main:app", "--reload"],
+      "runtimeArgs": ["run", "uvicorn", "index:app", "--app-dir", "api", "--reload"],
       "port": 8000
     },
     {
