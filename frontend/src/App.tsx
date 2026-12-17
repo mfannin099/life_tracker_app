@@ -40,6 +40,9 @@ type Workout = {
   exercises: WorkoutExercise[];
 };
 
+// Prefilled in the Log weight and Log workout forms; the field stays editable.
+const DEFAULT_NAME = "Matt";
+
 type DraftExercise = { name: string; sets: string; reps: string; weight: string };
 
 function emptyDraftExercise(): DraftExercise {
@@ -841,17 +844,9 @@ function App() {
   const [selectedRunningWeek, setSelectedRunningWeek] = useState<string | null>(null);
   const [expandedMonth, setExpandedMonth] = useState<string | null>(null);
 
-  const STORED_NAME_KEY = "fitnessTracker.name";
-  const getStoredName = () => localStorage.getItem(STORED_NAME_KEY) ?? "";
-  const rememberName = (name: string) => {
-    if (name.trim()) {
-      localStorage.setItem(STORED_NAME_KEY, name.trim());
-    }
-  };
-
-  const resetWeightForm = () => ({ name: getStoredName(), date: todayDateString(), weight: "" });
+  const resetWeightForm = () => ({ name: DEFAULT_NAME, date: todayDateString(), weight: "" });
   const resetWorkoutForm = () => ({
-    name: getStoredName(),
+    name: DEFAULT_NAME,
     date: todayDateString(),
     log_type: "" as "" | "lift" | "cardio" | "both" | "rest",
     lift_split: "push",
@@ -928,7 +923,6 @@ function App() {
         return;
       }
       setWeightSuccess(`Weight ${isEditing ? "updated" : "added"} for ${weightForm.name}.`);
-      rememberName(weightForm.name);
       setWeightForm(resetWeightForm());
       setEditingWeightId(null);
       await loadWeights();
@@ -1020,7 +1014,6 @@ function App() {
         return;
       }
       setWorkoutSuccess(`Workout ${isEditing ? "updated" : "logged"} for ${workoutForm.name}.`);
-      rememberName(workoutForm.name);
       setWorkoutForm(resetWorkoutForm());
       setDraftExercises([]);
       setExerciseInput(emptyDraftExercise());
